@@ -3,7 +3,7 @@
 ## 0. Kontekst və ilkin addımlar
 Layihə qovluğunda `reference/` var və içində bunlar yerləşir:
 - 3 dizayn referans şəkli (Bakı şəhər mühiti, tramvay, insanlar, körpü, rels, UI lövhəsi)
-- `tramvay3d.py` (Ursina ilə yazılmış işləyən PROTOTİP, 1552 sətir – oyun məntiqinin mənbəyi)
+- `tramvay3d.py` (Ursina ilə yazılmış işləyən PROTOTİP, 1552 sətir – oyun məntiqinin mənbəyi). **Qeyd: Ursina mühərriki TƏRK EDİLİB, bax İŞ JURNALI bölmə B. Fayl yalnız oxunan məntiq mənbəyidir, işə salınmır.**
 - `sfx.py` (səs modulu), `README.txt`
 
 Əvvəlcə bunları et, kod yazmazdan əvvəl:
@@ -109,17 +109,22 @@ Bu ciddi əxlaqi fəlsəfə tədqiqat/maarifləndirmə simulyatorudur. Zorakıl�
 
 # İŞ JURNALI (hər mərhələdən sonra yenilənir)
 
-**Son yenilənmə:** 2026-11-27 | **Cari vəziyyət:** Mərhələ 1 tamamlandı, Mərhələ 2 (greybox) başlamayıb, təsdiq gözlənilir.
+**Son yenilənmə:** 2026-11-28 | **Cari vəziyyət:** Mərhələ 1 tamamlandı, git qurulub (GitHub-a bağlı), Ursina tərk edildi. Mərhələ 2 (greybox) başlamayıb, təsdiq gözlənilir.
 
 ## A. Mühit və qovluqlar
 - Kök: `/home/dragon/Tranvay simulatoru/`
   - `design_references/`: 3 referans PNG (CLAUDE.md-dəki `reference/` bu qovluğa uyğundur).
-  - `tramvay 3d/`: Ursina prototipi (`tramvay3d.py`, `sfx.py`, `audio/`, `font.ttf`). Oyun məntiqinin mənbəyi, dəyişdirilmir.
+  - `tramvay 3d/`: köhnə Ursina prototipi (`tramvay3d.py`, `sfx.py`, `audio/`, `font.ttf`). **Artıq işə salınmır və dəyişdirilmir.** Yalnız oxunan məntiq arxividir (bax B bölməsi).
   - `trolley-simulator/`: Godot layihəsi (işçi qovluq). Godot 4.7.2 (Forward+, Jolt Physics).
 - Godot MCP (`mcp__godot__*`, server 0.4.0, port 7951) qoşuludur. Blender MCP qoşuludur (Blender 5.3.0). Poly Haven/Sketchfab/3D generatorlar Blender MCP-də SÖNDÜRÜLÜDÜR, buna görə materiallar prosedural olacaq.
 - `trolley-simulator/addons/godot_mcp` simvolik keçiddir: `/home/dragon/MCP/godot-mcp/addons/godot_mcp`. Layihədəki aktiv plagin isə `godot_mcp_toolkit`-dir (runtime serveri port 6570-də).
 
 ## B. Qəbul olunmuş qərarlar
+- **Mühərrik qərarı (2026-11-28):** Ursina mühərrikindən imtina edildi. Bütün iş yalnız **Godot (GDScript) və Blender** ilə görülür. Python/Ursina kodu yazılmır, işə salınmır, yenilənmir.
+  - `tramvay 3d/tramvay3d.py` yalnız OXUNAN məntiq arxividir: hələ Godot-a köçürülməyən hissələr (`start_push`, `crash`, `ragdoll_step`, `smooth()`/`paths`, `pos_at`, HUD detalları) lazım olanda oradan oxunub GDScript-də yenidən yazılır.
+  - Bu hissələrin hamısı köçürüləndən sonra (Mərhələ 6 sonu) `tramvay 3d/` qovluğu repodan çıxarıla və ya `archive/` altına köçürülə bilər. İstifadəçi qərar verir, mən özüm silmirəm.
+  - Səs lisenziyası qeydləri `trolley-simulator/audio/README.txt`-ə köçürüldü ki, CREDITS prototipdən asılı olmasın.
+- Git: istifadəçi git qurub və GitHub repozitoriyasına bağlayıb. Commit/push istifadəçi tərəfindən edilir (mənim git aləti yoxdur).
 - Tramvay **5 seksiyalı** olacaq (CLAUDE.md-yə uyğun).
 - İnsanlar üçün internet olmadığından Mixamo yoxdur: Blender-də öz skelet və animasiyalarım (gəzmə, dayanma, qorxu qaçışı).
 - Teksturalar prosedural (Blender). Kənar mənbə istifadə olunsa `CREDITS.md`-ə yazılır.
@@ -132,7 +137,7 @@ Bu ciddi əxlaqi fəlsəfə tədqiqat/maarifləndirmə simulyatorudur. Zorakıl�
 - `validate_script` autoload identifikatorlarını (məs. `SFX`) tanımır və yalançı xəta verir. Autoload-a `get_node_or_null("/root/AD")` ilə müraciət et.
 - `rescan_filesystem` zamanı `godot_mcp` plaginində `update_script_classes` xətası çıxır (4.7 ilə uyğunsuzluq). Yeni `class_name` tanınmasa layihəni redaktorda yenidən yüklə.
 - `eval_expression` və `game_screenshot` çalışan oyunda 20 san. timeout verir (runtime serveri toolkit-dədir, bu MCP-yə qoşulmur). Hələlik yoxlama: `run_scene` + `get_console_log` + `get_debugger_errors`. Runtime yoxlaması üçün `godot_mcp` runtime plaginini aktiv etmək lazım ola bilər.
-- Bu sessiyada **git aləti yoxdur**: commit-ləri istifadəçi əl ilə edir. Hər mərhələ sonunda bunu xatırlat.
+- Bu sessiyada **git aləti yoxdur** (yoxlandı, 2026-11-28): commit və push-ları istifadəçi əl ilə edir. Hər mərhələ sonunda təklif et: `git add -A && git commit -m "Mərhələ N: ..." && git push`. İstəsə `mcp-server-git` və ya Claude Code ilə mənim özüm də edə bilərəm.
 - `application/config/name` dəyişəndə toolkit user:// yolunu yenidən yaradır (zərərsiz xəbərdarlıq).
 - Şəkillər 1 MB limitdən böyük olduğundan fayl sistemi ilə açılmır; sessiyaya birbaşa yüklənəndə görünür.
 
@@ -157,10 +162,10 @@ Edildi:
 - [x] Yoxlama: bütün skriptlər `validate_script`-dən keçdi; main scene işə düşür, konsolda və debugger-də xəta yoxdur, SFX diaqnostikası çıxır.
 
 Edilmədi / açıq qalan:
-- [ ] Git commit (istifadəçi əl ilə etməlidir).
+- [ ] Git commit (istifadəçi 1-ci mərhələ üçün commit edib və GitHub-a bağlayıb; təsdiqi istifadəçidən al).
 - [ ] Runtime-da ssenari seçimi, `decide()` və nəticə mətni sınaqdan keçirilməyib (runtime alətləri timeout verir).
 - [ ] `lever.wav` əlavə olunmalıdır (istəyə bağlı, qısa metal klik).
-- [ ] CREDITS.md-də səs fayllarının lisenziyaları hər fayl üzrə təsdiqlənməlidir.
+- [ ] CREDITS.md-də səs fayllarının lisenziyaları hər fayl üzrə təsdiqlənməlidir (mənbə qeydləri indi `audio/README.txt`-dədir; CREDITS.md-də Ursina prototipinə istinad yenilənməlidir).
 
 ### Mərhələ 2: Greybox, rels, sadə tramvay, 1-ci ssenari — GÖZLƏNİLİR (təsdiq lazımdır)
 Plan:

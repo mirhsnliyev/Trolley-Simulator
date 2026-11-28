@@ -1,7 +1,7 @@
 # Tramvay Problemi
 
 Realistik 3D əxlaqi dilemma simulyatoru (Godot 4.x, GDScript). Bakı bulvarı, gün batımı.
-Tramvay prototipinin (`tramvay 3d/`) Godot-a köçürülmüş variantı.
+Yalnız Godot 4 və Blender ilə hazırlanır.
 
 ## İdarəetmə
 - `1`–`4`: ssenari seçimi

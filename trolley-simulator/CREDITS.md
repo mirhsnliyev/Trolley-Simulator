@@ -1,10 +1,10 @@
 # CREDITS
 
 ## Kod
-- Oyun məntiqinin mənbəyi: `tramvay 3d/tramvay3d.py` (Ursina prototipi), Godot 4 / GDScript-ə köçürülür.
+- Oyun məntiqi ilkin prototipdən (Python/Ursina) götürülmüş ideyalara əsaslanır və tamamilə Godot 4 / GDScript-də yenidən yazılıb. Ursina istifadə olunmur.
 
 ## Səslər (`audio/`)
-Prototipdən köçürülüb. Mənbələr və lisenziyalar `tramvay 3d/audio/README.txt` faylında göstərilib
+Mənbələr və lisenziyalar `audio/README.txt` faylında göstərilib
 (Mixkit, BigSoundBank, OpenGameArt, BudgetPixel). Yekun buraxılışdan əvvəl hər faylın lisenziyası təsdiqlənəcək.
 
 ## Şrift
