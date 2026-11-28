@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://cv3nqpuya3rp1"]
+
+[node name="Game" type="Node3D" unique_id=813341925]
+
+[node name="World" type="Node3D" parent="." unique_id=1918152121]
+
+[node name="ScenarioRoot" type="Node3D" parent="." unique_id=291887444]
+
+[node name="CameraRig" type="Node3D" parent="." unique_id=334851109]
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig" unique_id=764299123]
+current = true
+fov = 62.0
+
+[node name="UI" type="CanvasLayer" parent="." unique_id=825710225]

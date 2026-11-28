@@ -1,0 +1,5 @@
+[gd_scene format=3 uid="uid://cn2xch635d7kw"]
+
+[node name="HUD" type="Control" unique_id=1566876093]
+layout_mode = 3
+anchors_preset = 0

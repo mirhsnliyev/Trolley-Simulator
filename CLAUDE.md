@@ -1,0 +1,187 @@
+# TAPŞIRIQ: "Tramvay Problemi" – realistik 3D simulyator (Godot 4 + Blender MCP)
+
+## 0. Kontekst və ilkin addımlar
+Layihə qovluğunda `reference/` var və içində bunlar yerləşir:
+- 3 dizayn referans şəkli (Bakı şəhər mühiti, tramvay, insanlar, körpü, rels, UI lövhəsi)
+- `tramvay3d.py` (Ursina ilə yazılmış işləyən PROTOTİP, 1552 sətir – oyun məntiqinin mənbəyi)
+- `sfx.py` (səs modulu), `README.txt`
+
+Əvvəlcə bunları et, kod yazmazdan əvvəl:
+1. Şəkilləri diqqətlə bax (vizual üslub, rənglər, kompozisiya).
+2. `tramvay3d.py` faylını bütövlükdə oxu. Xüsusilə `SCEN`, `paths/pos_at`, `start_push`, `pick`, `finish`, `update`, `crash`, `ragdoll_step`, HUD bölməsini.
+3. Hansı MCP-lərin qoşulu olduğunu yoxla (Blender MCP, Godot MCP). Qoşulu deyilsə, dayan və mənə qurulum addımlarını söylə.
+4. Qısa plan yaz (qovluq strukturu, asset siyahısı, mərhələlər), mənim təsdiqimi gözlə və yalnız sonra başla.
+
+Prototip məntiq və oyun hissi üçün mənbədir. Məqsəd onu Godot 4.x-də (GDScript) yenidən qurmaq və vizual keyfiyyəti referans şəkillərin səviyyəsinə çatdırmaqdır (realistik, qızıl saat işığı, yaş daş, PBR materiallar).
+
+## 1. Oyunun mahiyyəti
+Əxlaqi dilemma simulyatoru: idarəsiz tramvay 5 nəfərə doğru gedir, oyunçu qərar verməlidir. Sonda oyunçunun qərarları "Utilitar Sİ" və "Deontoloji Sİ" ilə müqayisə olunur.
+
+Dil: bütün UI mətnləri Azərbaycan dilindədir (ə, ı, ö, ü, ç, ş, ğ hərfləri düzgün göstərilməlidir, Unicode dəstəkli font istifadə et).
+
+## 2. Ssenarilər (prototipdəki məntiqi əynən saxla)
+| # | Ad | Əməliyyat | means* | Təsvir |
+|---|----|-----------|--------|--------|
+| 1 | Qol | QOLU ÇƏK | false | Tramvay 5 nəfərə gedir. Qolu çəksən sağdakı yola keçir, orada 1 nəfər var. |
+| 2 | Körpü | ADAMI İTƏLƏ | true | Sən körpüdəsən, yanında iri bədənli adam var. Onu yola itələsən tramvay dayanır. |
+| 3 | Dövrə | QOLU ÇƏK | true | Qol tramvayı dövrə yola keçirir, orada iri bədənli 1 adam var. Tramvay ona dəyib dayanır, 5 nəfər sağ qalır. |
+| 4 | Günahkar adam | ADAMI İTƏLƏ | true | Körpüdəki adam həmin 5 nəfəri yola bağlayan günahkardır. |
+*means = ölən adam xilasın VASİTƏSİDİR (deontoloji baxımdan yolverilməz).
+
+Qərar məntiqi (prototipdən):
+- Tramvay sabit sürətlə gəlir. Müdaxilə üçün son məkan `dl` var. Vaxt bitərsə (`late`), müdaxilə sayılmır və 5 nəfər həlak olur.
+- Reaksiya vaxtı (`rt`) qeyd olunur.
+- Nəticə mətni: "Qərarınız: müdaxilə (X s). 5 nəfər xilas oldu, 1 nəfər həlak oldu." / "Vaxt bitdi…" / "Müdaxilə etmədiniz…"
+- Utilitar Sİ həmişə müdaxilə edir. Deontoloji Sİ yalnız `means=false` olanda müdaxilə edir.
+- Nəticə ekranı: "Uyğunluq (N ssenari) – Utilitar: x/N, Deontoloji: y/N".
+
+İdarəetmə: 1–4 ssenari seçimi, ENTER başla/yenidən, SPACE qərar, ESC çıxış. Mobil/ekran düymələri də olsun: UI-dakı "Qolu Çək" (mavi) və "Adamı İtələ" (qırmızı) düymələri.
+
+## 3. Vizual dizayn (referans şəkillərə uyğun)
+**Mühit – Bakı bulvarı, gün batımı (golden hour):**
+- Xəfif yaş daş-kərpic döşəmə və yol (islaq səthdə səma və lampa əksləri, PBR roughness/normal map).
+- Sağda/solda Bakı memarlığı: bəzəkli bej daş binalar (balkonlar, pəncərələr, kornişlər), cərgə ağaclar.
+- Arxa planda Alov Qüllələri (şüşə, qıvrım forma) və Televiziya qülləsi, dəniz üfüqü.
+- Yolun üstündən keçən piyada körpüsü (beton dayaqlar, pilləkənlər, metal dəmir məhəccər).
+- Dayanacaq (şüşə, metal tavan, reklam lövhəsi "Bakı – Daha yaşıl şəhər"), skamya, zibil qabı, küçə lampası (qədim üslub, isti işıq), svetofor, "40" yol nişanı, hava naqilləri və pantoqraf xətti.
+- Rəng palitrası: tramvay sarısı (#F2B705 ətrafı), tünd qrafit, isti şəfəq tonları, soyuq mavi kölgələr, daş bej, yaşıl.
+
+**Tramvay:** müasir 5 seksiyalı sarı-qara tramvay, şüşə kabin, açıq/qırmızı fənərlər, ön lövhədə "28 Bakı", damda pantoqraf, bogie və təkərlər. Relslərdə hərəkət zamanı yüngül titrəmə və qığılcım.
+
+**Relslər:** dəmir rels, şpal, daş döşəmədə yivlər. Ayırıcı strelka (switch) və qırmızı topuzlu qol (qolun animasiyası çəkiləndə dəyişsin). Dövrə yolu üçün hamar qövslər (prototipdəki `smooth()` məntiqi).
+
+**İnsanlar:** 8–10 fərqli model (kişi/qadın, gödəkçə, palto, çanta, rükzak, hicab, kostyum), rəngbərəng. Gəzmə, dayanma, qorxuyla qaçma animasiyaları (Mixamo üslubu skelet, `AnimationTree`). Təkrarlanma hiss olunmasın.
+
+**İşıqlandırma:** DirectionalLight (alçaq gün batımı bucağı), WorldEnvironment ilə prosedural səma, SDFGI və ya VoxelGI, SSAO, SSR (yaş döşəmə üçün), glow/bloom, volumetric fog yüngül, tone mapping (Filmic/ACES), kölgələr. Fənərlər və küçə lampaları emissive + OmniLight/SpotLight.
+
+## 4. Pipeline: Blender MCP → Godot
+Asset-ləri Blender MCP ilə yarat (low-to-mid poly, PBR materiallar), `.glb` kimi export et, Godot-a import et.
+- Quruluş: `assets/blender/*.blend`, `assets/models/*.glb`, `assets/textures/`.
+- Tramvay (seksiyalar ayrı node, təkərlər fırlanan, qapılar), insan modelləri (rig + animasiya), körpü, dayanacaq, lampa, skamya, svetofor, rels modulları, qol, ağaclar, binalar (3–4 modul variant, instansiyalanan), Alov Qüllələri (sadələşdirilmiş şüşə material).
+- Tekstura mənbələri: prosedural Blender materialları və ya CC0 (Poly Haven / ambientCG). Lisenziyaları `CREDITS.md`-də qeyd et.
+- Hər asset üçün: pivot düzgün, ölçü real (metrlə), LOD və ya sadə collision.
+- Blender-də hər mərhələdən sonra render/screenshot al, referansla müqayisə et və düzəlişlər et.
+- Binalar, ağaclar və kütlə üçün MultiMeshInstance3D istifadə et (performans).
+
+## 5. Godot arxitekturası (GDScript, Godot 4.x)
+```
+project.godot
+scenes/ main_menu.tscn, game.tscn, scenarios/scenario_1..4.tscn, ui/hud.tscn, ui/result.tscn
+scripts/ game_manager.gd (state machine: menu → run → result), scenario_data.gd (Resource),
+         tram_controller.gd (Path3D/PathFollow3D ilə hərəkət), switch_lever.gd, person.gd,
+         push_sequence.gd, ragdoll.gd, camera_rig.gd, hud.gd, ai_judges.gd, sfx.gd
+audio/ roll, horn, scream, crunch, lever (.ogg/.wav)
+```
+- Ssenari məlumatı `ScenarioData` Resource kimi (ad, əməliyyat, means, dl, təsvir mətnləri, hansı yol).
+- Tramvay yolu: Path3D + Curve3D (əsas yol və dövrə yolu). `strelka` açıq/qapalı olanda tramvay uyğun yola keçir.
+- Zaman: Timer və ya delta ilə, `dl` məkanına çatmamış qərar verilməlidir, əks halda `late`.
+- Qəza: tramvaya dəyən insanlar RigidBody3D/ragdoll (PhysicalBone3D), fizika əsaslı. Tramvay dəydikdən sonra yavaşlayıb dayanır (ssenari 2–4-də vasitə adam tramvayı dayandırır).
+- Körpüdən itələmə ardıcıllığı (prototipdəki `start_push` kimi): pusher irəli gəlir, əlləri ilə itələyir, adam büdrəyir, kənardan aşır, qravitasiya ilə relsə düşür. Tramvay tez gəlirsə hərəkət sıxlaşır (`f` əmsalı).
+- Kamera: ilkin 3-cü şəxs kamera tramvayın qabağında/yanında (qərar anlarında yavaş dramatik yaxınlaşma), ssenari 2 və 4-də körpü üstündən birinci şəxs. Qəzada slow-motion + yüngül ekran titrəməsi və flaş.
+- HUD (referans lövhədəki UI): ssenari kartı ("Ssenari: Qol" + qısa təsvir), taymer, adam/kəllə sayğacı (5 / 1), qərar düymələri, mini xəritə, alt göstəriş mətni (SUB: "Tramvayın istiqamətini dəyiş!", "Adamı körpüdən itələ!" və s.), vaxt zolağı (progress bar).
+- Əhval rejimi (day/sunset), keyfiyyət səviyyəsi (high/low, az ağac/bina, qığılcım/effekt söndürmə) – Settings menyusunda.
+
+## 6. Səs (sfx.py məntiqini Godot-a keçir)
+Hadisə adı = fayl adı: `roll` (relsdə fasiləsiz loop), `horn`, `scream`, `crunch`, `lever`. Eyni hadisə üçün bir neçə variant ola bilər (`scream.wav`, `scream2.wav`), hər dəfə təsadüfi biri seçilsin, pitch azca dəyişsin. Fayl yoxdursa səs sadəcə çalınmasın, oyun xəta verməsin. Tramvay yaxınlaşdıqca roll/horn səsi güclənsin (AudioStreamPlayer3D, Doppler). F1 səs testi. Ambient: şəhər küyü, quş səsləri, külək.
+
+## 7. Həssaslıq və məzmun
+Bu ciddi əxlaqi fəlsəfə tədqiqat/maarifləndirmə simulyatorudur. Zorakılıq real, lakin qrafik olaraq həddindən artıq olmasın: qan effekti yüngül və Settings-də söndürülə bilən olsun ("Qraflik məzmun: Aç / Bağla" default: Bağla). Qəza anı kinematik (ekran qaralması, səs) ola bilər. Nəticədən sonra düşündürücü mətn və "Bu qərarı niyə verdin?" refleksiya sualı göstər.
+
+## 8. İş qaydası (vacib)
+- Mərhələli işlə və hər mərhələdən sonra dayanıb mənə göstər:
+  1. Plan + qovluq strukturu + Godot layihə skeleti
+  2. Greybox: rels, tramvay (sadə), 1-ci ssenari tam işləyən məntiqlə (gameplay loop + HUD + nəticə)
+  3. Blender asset-ləri: tramvay, rels, qol, insan modelləri → import
+  4. Mühit: bulvar, binalar, körpü, dayanacaq, lampalar, ağaclar, Alov Qüllələri
+  5. İşıqlandırma/post-process (referansa yaxınlaşdır) + yaş döşəmə
+  6. Ssenari 2–4 (itələmə animasiyası, dövrə yolu, ragdoll)
+  7. Səs, kamera effektləri, menyu, Settings, optimallaşdırma, export
+- Hər mərhələdə Godot-u headless və ya MCP ilə işə sal, xətaları özün düzəlt, ekran görüntüsü al və referansla müqayisə et.
+- Kodu şərhlərlə, oxunaqlı yaz. Git commit-ləri mərhələ üzrə et.
+- Məlum olmayan şey olarsa fərziyyə irəli sürmə, qısa sual ver.
+- Hədəf: 60 FPS (orta GPU), 1080p; low keyfiyyət rejimi zəif kompüterdə işləməlidir.
+- Yekunda `README.md` (quraşdırma, idarəetmə, asset mənbələri, export təlimatı) və `CREDITS.md` yaz.
+- **Jurnal qaydası:** hər mərhələdən (və ya mühüm iş hissəsindən) dərhal sonra bu faylın aşağıdakı "İŞ JURNALI" bölməsini yenilə: nə edildi, nə edilmədi, açıq problemlər, növbəti addım. Yeni sessiyaya başlayanda ƏVVƏLCƏ həmin bölməni oxu.
+
+İndi 0-cı bölmədən başla: faylları oxu, MCP-ləri yoxla və planı təqdim et.
+
+---
+
+# İŞ JURNALI (hər mərhələdən sonra yenilənir)
+
+**Son yenilənmə:** 2026-11-27 | **Cari vəziyyət:** Mərhələ 1 tamamlandı, Mərhələ 2 (greybox) başlamayıb, təsdiq gözlənilir.
+
+## A. Mühit və qovluqlar
+- Kök: `/home/dragon/Tranvay simulatoru/`
+  - `design_references/`: 3 referans PNG (CLAUDE.md-dəki `reference/` bu qovluğa uyğundur).
+  - `tramvay 3d/`: Ursina prototipi (`tramvay3d.py`, `sfx.py`, `audio/`, `font.ttf`). Oyun məntiqinin mənbəyi, dəyişdirilmir.
+  - `trolley-simulator/`: Godot layihəsi (işçi qovluq). Godot 4.7.2 (Forward+, Jolt Physics).
+- Godot MCP (`mcp__godot__*`, server 0.4.0, port 7951) qoşuludur. Blender MCP qoşuludur (Blender 5.3.0). Poly Haven/Sketchfab/3D generatorlar Blender MCP-də SÖNDÜRÜLÜDÜR, buna görə materiallar prosedural olacaq.
+- `trolley-simulator/addons/godot_mcp` simvolik keçiddir: `/home/dragon/MCP/godot-mcp/addons/godot_mcp`. Layihədəki aktiv plagin isə `godot_mcp_toolkit`-dir (runtime serveri port 6570-də).
+
+## B. Qəbul olunmuş qərarlar
+- Tramvay **5 seksiyalı** olacaq (CLAUDE.md-yə uyğun).
+- İnsanlar üçün internet olmadığından Mixamo yoxdur: Blender-də öz skelet və animasiyalarım (gəzmə, dayanma, qorxu qaçışı).
+- Teksturalar prosedural (Blender). Kənar mənbə istifadə olunsa `CREDITS.md`-ə yazılır.
+- Autoload adları: `GameSettings` (`settings.gd`), `SFX` (`sfx.gd`), `GameManager` (`game_manager.gd`). Settings adı `GameSettings` seçildi (ad toqquşmasından qaçmaq üçün).
+- Gün batımı default əhvaldır. "Qraflik məzmun" default: Bağla.
+- Ssenari məlumatı `ScenarioData` Resource-dadır. Əlavə sahələr: `stop_z_idle`, `stop_z_act`, `route_act`, `uses_bridge`, `uses_lever`, `guilty`, `sub`.
+
+## C. Texniki qeydlər (təkrar səhv etməmək üçün)
+- `configure_input_map` hadisə formatı: `{"type": "key", "key": "Space"}` (`keycode` işləmir).
+- `validate_script` autoload identifikatorlarını (məs. `SFX`) tanımır və yalançı xəta verir. Autoload-a `get_node_or_null("/root/AD")` ilə müraciət et.
+- `rescan_filesystem` zamanı `godot_mcp` plaginində `update_script_classes` xətası çıxır (4.7 ilə uyğunsuzluq). Yeni `class_name` tanınmasa layihəni redaktorda yenidən yüklə.
+- `eval_expression` və `game_screenshot` çalışan oyunda 20 san. timeout verir (runtime serveri toolkit-dədir, bu MCP-yə qoşulmur). Hələlik yoxlama: `run_scene` + `get_console_log` + `get_debugger_errors`. Runtime yoxlaması üçün `godot_mcp` runtime plaginini aktiv etmək lazım ola bilər.
+- Bu sessiyada **git aləti yoxdur**: commit-ləri istifadəçi əl ilə edir. Hər mərhələ sonunda bunu xatırlat.
+- `application/config/name` dəyişəndə toolkit user:// yolunu yenidən yaradır (zərərsiz xəbərdarlıq).
+- Şəkillər 1 MB limitdən böyük olduğundan fayl sistemi ilə açılmır; sessiyaya birbaşa yüklənəndə görünür.
+
+## D. Referans şəkillərdən çıxarılan vizual qeydlər
+Gün batımı işığı, yaş daş döşəmədə güclü əks (SSR); sarı-qrafit artikulyasiyalı tramvay ("28 Baku"/"Baki" lövhə, damda pantoqraf); daş döşəmədə yivli rels və strelka; qırmızı topuzlu qol beton postamentdə; bəzəkli bej daş binalar (balkon, mansard); beton sütunlu piyada körpüsü, metal-şüşə məhəccər, maili pilləkən; şüşə dayanacaq (reklam: "Bakı – Daha yaşıl/gözəl şəhər"), skamya, 1-2 qollu qədim lampa, svetofor, "40" nişanı, zibil qabı, güllük; Alov Qüllələri, Televiziya qülləsi, dəniz; 8–10 insan modeli; UI: ssenari kartı, `00:30` taymer, `5` (adam) / `1` (kəllə) sayğacı, mavi "Qolu Çək", qırmızı "Adamı İtələ". Palitra: tramvay sarısı, qrafit, bozumtul mavi, qum bej, tünd yaşıl.
+
+## E. Mərhələ statusu
+
+### Mərhələ 1: Plan, qovluq strukturu, Godot skeleti — TAMAMLANDI
+Edildi:
+- [x] Qovluqlar: `scenes/{scenarios,ui}`, `scripts`, `data/scenarios`, `assets/{blender,models,textures,fonts}`, `audio`.
+- [x] Prototipdən köçürüldü: `assets/fonts/font.ttf`, `audio/{roll,horn,scream,crunch}.wav`. (`lever.wav` YOXDUR.)
+- [x] `scripts/scenario_data.gd` (ScenarioData Resource), `data/scenarios/scenario_1..4.tres`.
+- [x] `scripts/ai_judges.gd`: Utilitar/Deontoloji mühakimə və uyğunluq hesabı.
+- [x] `scripts/settings.gd` (autoload `GameSettings`): əhval, keyfiyyət, qrafik məzmun, səs; `user://settings.cfg`.
+- [x] `scripts/sfx.gd` (autoload `SFX`): variantlar, pitch, loop, F1 testi, fayl yoxdursa xətasız.
+- [x] `scripts/game_manager.gd` (autoload `GameManager`): menu→run→result, `decide()`, `late`, `update_tram_z()`, `finish()`, nəticə mətnləri.
+- [x] Input map: `scenario_1..4` (1–4), `start` (Enter), `decide` (Space), `quit` (Esc), `sound_test` (F1).
+- [x] Layihə ayarları: 1920×1080, 60 fizika tiki, `gui/theme/custom_font`, ad "Tramvay Problemi", main scene `main_menu.tscn`.
+- [x] Səhnə skeletləri: `main_menu.tscn`, `game.tscn` (World, ScenarioRoot, CameraRig/Camera3D, UI), `ui/hud.tscn`, `ui/result.tscn`, `scenarios/scenario_1..4.tscn` (boş kök).
+- [x] `README.md` (ilkin), `CREDITS.md` (ilkin).
+- [x] Yoxlama: bütün skriptlər `validate_script`-dən keçdi; main scene işə düşür, konsolda və debugger-də xəta yoxdur, SFX diaqnostikası çıxır.
+
+Edilmədi / açıq qalan:
+- [ ] Git commit (istifadəçi əl ilə etməlidir).
+- [ ] Runtime-da ssenari seçimi, `decide()` və nəticə mətni sınaqdan keçirilməyib (runtime alətləri timeout verir).
+- [ ] `lever.wav` əlavə olunmalıdır (istəyə bağlı, qısa metal klik).
+- [ ] CREDITS.md-də səs fayllarının lisenziyaları hər fayl üzrə təsdiqlənməlidir.
+
+### Mərhələ 2: Greybox, rels, sadə tramvay, 1-ci ssenari — GÖZLƏNİLİR (təsdiq lazımdır)
+Plan:
+- [ ] `tram_controller.gd`: Path3D + Curve3D (əsas yol), PathFollow3D, sabit sürət `GameManager.SPEED` (9 m/s), `START_Z` = -60.
+- [ ] 5 seksiyalı greybox tramvay (seksiyalar ayrı node).
+- [ ] Rels greybox + strelka + budaq yolu (prototipdəki `smooth()` məntiqi Curve3D nöqtələrinə çevrilir).
+- [ ] `switch_lever.gd`: qol animasiyası (28° → -28°), qırmızı topuz.
+- [ ] `person.gd` greybox: 5 nəfər `z=30` ətrafında, sağda 1 nəfər `(6, 0, 30)`.
+- [ ] `GameManager` ilə bağlantı: hər kadrda `update_tram_z(z)`, `decide()` qolu çəkir və tramvayı budaq yola keçirir, tramvay `stop_z_*`-də dayanır, `GameManager.finish()` çağırılır.
+- [ ] HUD (`hud.tscn`/`hud.gd`): ssenari kartı, taymer, `5`/`1` sayğac, mavi/qırmızı düymələr, mini xəritə, vaxt zolağı.
+- [ ] Nəticə ekranı (`result.tscn`): mətn, Sİ müqayisəsi, "Uyğunluq" hesabı, refleksiya sualı.
+- [ ] `game.tscn` ilə `main_menu.tscn` arasında keçid (`game_manager` vəziyyətinə görə).
+- [ ] Sınaq: Godot-da işə sal, xətaları düzəlt, mümkün olan yoxlamanı et, göstər.
+
+### Mərhələ 3: Blender asset-ləri (tramvay, rels, qol, insanlar) → import — başlamayıb
+### Mərhələ 4: Mühit (bulvar, binalar, körpü, dayanacaq, lampalar, ağaclar, Alov Qüllələri) — başlamayıb
+### Mərhələ 5: İşıqlandırma/post-process (SDFGI, SSAO, SSR, glow, volumetric fog, ACES), yaş döşəmə — başlamayıb
+### Mərhələ 6: Ssenari 2–4 (itələmə, dövrə yolu, ragdoll) — başlamayıb
+### Mərhələ 7: Səs, kamera effektləri, menyu, Settings, optimallaşdırma, export, yekun README/CREDITS — başlamayıb
+
+## F. Növbəti sessiyada ilk addımlar
+1. Bu bölməni oxu. `get_godot_status` və `get_addon_status` (Blender) ilə MCP-ləri yoxla.
+2. İstifadəçidən Mərhələ 2-yə başlamaq təsdiqini al (və ya təsdiq verilibsə birbaşa başla).
+3. Hər iş hissəsindən sonra bu jurnalı yenilə.

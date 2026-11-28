@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://vhy0u31y372v"]
+
+[node name="MainMenu" type="Control" unique_id=1658386851]
+layout_mode = 3
+anchors_preset = 0
+
+[node name="Title" type="Label" parent="." unique_id=397983141]
+layout_mode = 0
+text = "Tramvay Problemi"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="." unique_id=1487267639]
+layout_mode = 0
+text = "ENTER: başla    1-4: ssenari seç    ESC: çıxış"
+horizontal_alignment = 1

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ScenarioData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/scenario_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = 1
+ad = "Qol"
+act = "QOLU ÇƏK"
+means = false
+dl = -4.0
+stop_z_idle = 28.5
+stop_z_act = 28.5
+route_act = 1
+uses_bridge = false
+uses_lever = true
+guilty = false
+sub = "Tramvayın istiqamətini dəyiş!"
+desc = PackedStringArray("Tramvay idarəsiz gedir, qabaqda yolda 5 nəfər var.", "Qolu vaxtında çəksən, tramvay sağdakı yola keçəcək,", "amma orada 1 nəfər var.")

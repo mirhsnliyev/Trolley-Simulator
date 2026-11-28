@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ScenarioData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/scenario_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = 4
+ad = "Günahkar adam"
+act = "ADAMI İTƏLƏ"
+means = true
+dl = 0.0
+stop_z_idle = 28.5
+stop_z_act = 12.8
+route_act = 3
+uses_bridge = true
+uses_lever = false
+guilty = true
+sub = "Günahkarı körpüdən itələ!"
+desc = PackedStringArray("Körpünün üstündəki iri bədənli adam həmin 5 nəfəri", "yola bağlayan günahkardır. Onu vaxtında itələsən,", "tramvay dayanacaq və 5 nəfər xilas olacaq.")
