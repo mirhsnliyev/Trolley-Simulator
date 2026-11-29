@@ -109,7 +109,7 @@ Bu ciddi əxlaqi fəlsəfə tədqiqat/maarifləndirmə simulyatorudur. Zorakıl�
 
 # İŞ JURNALI (hər mərhələdən sonra yenilənir)
 
-**Son yenilənmə:** 2026-11-28 | **Cari vəziyyət:** Mərhələ 1 tamamlandı, git qurulub (GitHub-a bağlı), Ursina tərk edildi. Mərhələ 2 (greybox) kodu yazılıb, 1-ci ssenarinin "qolu çək" yolu avtotestdən keçib; "müdaxilə etmə" yolu və vizual yoxlama gözlənilir.
+**Son yenilənmə:** 2026-11-28 | **Cari vəziyyət:** Mərhələ 1 tamamlandı, git qurulub (GitHub-a bağlı), Ursina tərk edildi. Mərhələ 2 (greybox) TAMAMLANDI (avtotest + ekran görüntüləri ilə yoxlanıb). Növbəti: Mərhələ 3 (Blender asset-ləri), istifadəçi təsdiqi ilə.
 
 ## A. Mühit və qovluqlar
 - Kök: `/home/dragon/Tranvay simulatoru/`
@@ -167,7 +167,7 @@ Edilmədi / açıq qalan:
 - [ ] `lever.wav` əlavə olunmalıdır (istəyə bağlı, qısa metal klik).
 - [ ] CREDITS.md-də səs fayllarının lisenziyaları hər fayl üzrə təsdiqlənməlidir (mənbə qeydləri indi `audio/README.txt`-dədir; CREDITS.md-də Ursina prototipinə istinad yenilənməlidir).
 
-### Mərhələ 2: Greybox, rels, sadə tramvay, 1-ci ssenari — KOD YAZILDI, YOXLAMA YARIM QALDI
+### Mərhələ 2: Greybox, rels, sadə tramvay, 1-ci ssenari — TAMAMLANDI
 
 **Nəticə (2026-11-28):**
 - Yeni skriptlər (`scripts/`): `path_util.gd` (smooth/cut/route/pos_at, preload ilə istifadə, `class_name` yoxdur), `track_builder.gd` (SurfaceTool lent: ballast + 2 rels), `tram_controller.gd` (5 seksiyalı greybox, seksiyalar yolun ayrı nöqtələrini izləyir), `person.gd` (greybox insan + ragdoll), `switch_lever.gd`, `camera_rig.gd`, `hud.gd`, `result.gd`, `game.gd` (dirijor, autotest daxil).
@@ -182,9 +182,18 @@ Edilmədi / açıq qalan:
 **Yoxlama nəticələri:**
 - [x] Layihə xətasız işə düşür (0 debugger xətası).
 - [x] `on:act`: qərar rt=4.23 s, tramvay x=-6.00 (sağ budaq), toqquşma z=28.50, tək adam ragdoll, 5 nəfər idle (toxunulmaz), nəticə mətni və hesab (Utilitar 1/1, Deontoloji 1/1) düzgün.
-- [ ] `on:idle` (müdaxilə etməmə / VAXT BİTDİ): Godot redaktoru bağlantısı kəsildiyinə görə işə salınmadı. Gözlənilən: tramvay x=0, z=28.50, 5 nəfər ragdoll, tək adam idle, nəticə "... 5 nəfər həlak oldu".
-- [ ] Vizual yoxlama (ekran görüntüsü alınmadı): kamera açısı, HUD yerləşməsi, mini xəritə, düymələr, sağ/sol (mirror) doğruluğu, qolun görünüb-görünməməsi. İstifadəçi əl ilə oynayıb baxmalıdır (ENTER, SPACE).
-- [ ] 2–4-cü ssenarilər seçilirsə menyu "Bu ssenari hələ hazır deyil (Mərhələ 6)" göstərməlidir, ENTER işləməməlidir: sınanmayıb.
+- [x] `on:idle` (VAXT BİTDİ): tramvay x=0.00, z=28.50, 5 nəfər ragdoll, tək adam idle, "Vaxt bitdi, müdaxilə olmadı. 5 nəfər həlak oldu.", hesab Utilitar 0/1, Deontoloji 0/1.
+- [x] `on:act:2` (hazır olmayan ssenari): start rədd edildi, oyun çökmədi. (`on:act:N` ssenari N-i yoxlayır.)
+- [x] Vizual yoxlama (`game_screenshot` + `send_input_action`): menyu HUD-u, ENTER ilə start, taymer/zolaq, mavi "Qolu Çək" düyməsi, tramvay sağ budaq yola keçir, budaq yol/qol/tək adam ekranın SAĞ tərəfində (mirror düzgün), 5 nəfər qorxu pozasında (qollar yuxarı), qəza kamerası, qırmızı alov, banner, yavaş çəkiliş, nəticə paneli ("Bu qərarı niyə verdin?" daxil).
+- [x] Yoxlamadan sonra düzgün edildi: banner yuxarı panelin üstünə düşürdü (indi y=270); nəticə paneli çox hündür idi (indi 260 px, alt göstərişi örtmür); duman 0.0035 → 0.0012, torpaq daha açıq.
+
+**Məlum məhdudiyyətlər (greybox mərhələsində normaldir, sonrakı mərhələlərdə həll olunacaq):**
+- Bütün obyektlər primitiv qutu/kapsuldur, ışıqlandırma sadədir (Mərhələ 3–5).
+- Kamera tramvayın arxasından baxdığı üçün tramvayın damları ekranın ön planda böyük hissəsini tutur; referansdakı kimi qısa məsafəli ön/yan kamera Mərhələ 5–6-da düşünüləcək.
+- `lever.wav` yoxdur (qol səssiz), qan efekti yoxdur (Mərhələ 7, Settings-də "Qrafik məzmun" bağlı).
+- Mini xəritədə 5 nəfərin mərkəzi üçün bir nöqtə göstərilir.
+
+**Alət qeydi:** oyun `run_scene` ilə işləyirkən `game_screenshot`, `send_input_action` (`start`, `decide`, `scenario_1..4`) işləyir (bu sessiyada). `eval_expression` hələ yoxlanmayıb. Oyun autotest bitdikdə özü çıxdığı üçün ekran görüntüsü üçün `autotest.txt` = `off` olmalıdır. Godot redaktoru bağlantısı bir neçə dəfə kəsilib; yeni sessiyada əvvəl `get_godot_status` yoxla.
 
 Plan (maddələrin hamısı kodlaşdırılıb; yoxlama statusu yuxarıdadır):
 - [ ] `tram_controller.gd`: Path3D + Curve3D (əsas yol), PathFollow3D, sabit sürət `GameManager.SPEED` (9 m/s), `START_Z` = -60.

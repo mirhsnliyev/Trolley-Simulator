@@ -41,6 +41,7 @@ var _crash_view := false
 var _cx := 0.0
 var _cz := 0.0
 var _auto := ""
+var _auto_idx := 0
 var _auto_decided := false
 
 
@@ -61,16 +62,21 @@ func _ready() -> void:
 	_enter_menu(int(gm.current))
 	if FileAccess.file_exists("res://autotest.txt"):
 		var flag := FileAccess.get_file_as_string("res://autotest.txt").strip_edges()
-		if flag.begins_with("on:"):   # yalnız "on:act" / "on:idle" məzmunu autotesti işə salar
-			_auto = flag.substr(3)
+		if flag.begins_with("on:"):   # yalnız "on:act" / "on:idle" (əlavə olaraq ":2" ssenari nömrəsi) məzmunu autotesti işə salar
+			var parts := flag.substr(3).split(":")
+			_auto = parts[0]
+			_auto_idx = int(parts[1]) - 1 if parts.size() > 1 else 0
 			_auto_start.call_deferred()
 
 
 func _auto_start() -> void:
 	await get_tree().create_timer(0.5).timeout
-	print("[AUTOTEST] rejim: ", _auto)
-	gm.select_scenario(0)
+	print("[AUTOTEST] rejim: ", _auto, "  ssenari: ", _auto_idx + 1)
+	gm.select_scenario(_auto_idx)
 	gm.start_run()
+	if int(gm.phase) != PH_RUN:
+		print("[AUTOTEST] start rədd edildi (ssenari hazır deyil): ", gm.scenario().ad)
+		get_tree().quit()
 
 
 # ---------- Mühit ----------
@@ -94,7 +100,7 @@ func _build_environment() -> void:
 	env.glow_enabled = true
 	env.fog_enabled = true
 	env.fog_light_color = horizon
-	env.fog_density = 0.0035
+	env.fog_density = 0.0012
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_world.add_child(we)
@@ -113,7 +119,7 @@ func _build_ground() -> void:
 	pm.size = Vector2(600, 600)
 	g.mesh = pm
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("#4a4640")
+	m.albedo_color = Color("#6a6660")
 	m.roughness = 0.9
 	g.material_override = m
 	_world.add_child(g)

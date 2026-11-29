@@ -133,7 +133,7 @@ func _ready() -> void:
 	_banner = _mk_label("", 56)
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_banner)
-	_place(_banner, Control.PRESET_CENTER_TOP, -700, 150, 700, 240)
+	_place(_banner, Control.PRESET_CENTER_TOP, -700, 270, 700, 360)
 
 	# Alt göstəriş
 	_hint = _mk_label("SPACE - Qərar   |   ESC - Çıxış   |   F1 - Səs testi", 20, Color(0.9, 0.93, 0.97))

@@ -25,9 +25,9 @@ func _ready() -> void:
 	add_child(_panel)
 	_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_panel.offset_left = 20
-	_panel.offset_top = -500
+	_panel.offset_top = -330
 	_panel.offset_right = 1000
-	_panel.offset_bottom = -20
+	_panel.offset_bottom = -70
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
