@@ -27,6 +27,9 @@ const SCENARIO_PATHS: Array[String] = [
 ## Nəticə ekranındakı düşündürücü sual (CLAUDE.md, bölmə 7).
 const REFLECTION := "Bu qərarı niyə verdin?"
 
+## Hazır olan ssenarilərin id-ləri (Mərhələ 2: yalnız 1; Mərhələ 6-da 2–4 əlavə olunacaq).
+const IMPLEMENTED_IDS := [1]
+
 var scenarios: Array[ScenarioData] = []
 var phase: Phase = Phase.MENU
 var current: int = 0
@@ -56,6 +59,11 @@ func scenario() -> ScenarioData:
 	return scenarios[current]
 
 
+## Cari ssenari oynanıla bilərmi.
+func is_implemented() -> bool:
+	return scenario().id in IMPLEMENTED_IDS
+
+
 ## Qaçışın başlanğıcından keçən real vaxt (s). Yavaş çəkiliş buna təsir etmir.
 func run_time() -> float:
 	return (Time.get_ticks_msec() - _run_start_msec) / 1000.0
@@ -70,7 +78,7 @@ func select_scenario(index: int) -> void:
 
 
 func start_run() -> void:
-	if phase == Phase.RUN:
+	if phase == Phase.RUN or not is_implemented():
 		return
 	acted = false
 	late = false

@@ -109,7 +109,7 @@ Bu ciddi əxlaqi fəlsəfə tədqiqat/maarifləndirmə simulyatorudur. Zorakıl�
 
 # İŞ JURNALI (hər mərhələdən sonra yenilənir)
 
-**Son yenilənmə:** 2026-11-28 | **Cari vəziyyət:** Mərhələ 1 tamamlandı, git qurulub (GitHub-a bağlı), Ursina tərk edildi. Mərhələ 2 (greybox) başlamayıb, təsdiq gözlənilir.
+**Son yenilənmə:** 2026-11-28 | **Cari vəziyyət:** Mərhələ 1 tamamlandı, git qurulub (GitHub-a bağlı), Ursina tərk edildi. Mərhələ 2 (greybox) kodu yazılıb, 1-ci ssenarinin "qolu çək" yolu avtotestdən keçib; "müdaxilə etmə" yolu və vizual yoxlama gözlənilir.
 
 ## A. Mühit və qovluqlar
 - Kök: `/home/dragon/Tranvay simulatoru/`
@@ -167,8 +167,26 @@ Edilmədi / açıq qalan:
 - [ ] `lever.wav` əlavə olunmalıdır (istəyə bağlı, qısa metal klik).
 - [ ] CREDITS.md-də səs fayllarının lisenziyaları hər fayl üzrə təsdiqlənməlidir (mənbə qeydləri indi `audio/README.txt`-dədir; CREDITS.md-də Ursina prototipinə istinad yenilənməlidir).
 
-### Mərhələ 2: Greybox, rels, sadə tramvay, 1-ci ssenari — GÖZLƏNİLİR (təsdiq lazımdır)
-Plan:
+### Mərhələ 2: Greybox, rels, sadə tramvay, 1-ci ssenari — KOD YAZILDI, YOXLAMA YARIM QALDI
+
+**Nəticə (2026-11-28):**
+- Yeni skriptlər (`scripts/`): `path_util.gd` (smooth/cut/route/pos_at, preload ilə istifadə, `class_name` yoxdur), `track_builder.gd` (SurfaceTool lent: ballast + 2 rels), `tram_controller.gd` (5 seksiyalı greybox, seksiyalar yolun ayrı nöqtələrini izləyir), `person.gd` (greybox insan + ragdoll), `switch_lever.gd`, `camera_rig.gd`, `hud.gd`, `result.gd`, `game.gd` (dirijor, autotest daxil).
+- `game_manager.gd`: `IMPLEMENTED_IDS := [1]`, `is_implemented()`, `start_run()` hazır olmayan ssenariləri buraxmır.
+- Səhnələr: `game.tscn` (root: game.gd, `CameraRig`: camera_rig.gd), `ui/hud.tscn` (hud.gd), `ui/result.tscn` (result.gd). **Main scene indi `game.tscn`-dir** (menyu HUD-un bir vahid halidır; `main_menu.tscn` Mərhələ 7-də real giriş menyusu olacaq). Stretch: `canvas_items`.
+- Koordinat: Godot sağ-əldir, kamera +Z-ə baxanda ekranın sağı = **-X**. Prototipin x=+6 budaq yolu burada x=-6 (`PathUtil.RIGHT = -1`). Kamera hələ prototipdəki kimi tramvayın ARXASINDADIR (qabaqdan/yandan kamera Mərhələ 6–7-də düşünüləcək).
+- Yol Curve3D/Path3D deyil, prototipdəki polyline (`PathUtil`) ilə aparanılır (davranış eyni qalsın deyə). Relsin görüntüsü SurfaceTool lentəsidir.
+- Qayda: bu layihədə skript xəbərdarlıqları (məs. parametr adının baz sinif xassəsini kölgələməsi) XƏTA sayılır. Parametr adları `size`, `position`, `name` kimi Control/Node3D xassələri olmamalıdır.
+
+**Avtotest (`autotest.txt`):** `res://autotest.txt` məzmunu `on:act` və ya `on:idle` olarsa oyun 1-ci ssenarini özü başlayır, `act` rejimində qalan vaxt <2 s olanda qərar verir, nəticəni `[GAME]`/`[AUTOTEST]` sətrləri ilə konsola yazıb çıxır. Normal oyun üçün faylın məzmunu `off` olmalıdır (indi `off`). `get_console_log` ilə oxunur.
+
+**Yoxlama nəticələri:**
+- [x] Layihə xətasız işə düşür (0 debugger xətası).
+- [x] `on:act`: qərar rt=4.23 s, tramvay x=-6.00 (sağ budaq), toqquşma z=28.50, tək adam ragdoll, 5 nəfər idle (toxunulmaz), nəticə mətni və hesab (Utilitar 1/1, Deontoloji 1/1) düzgün.
+- [ ] `on:idle` (müdaxilə etməmə / VAXT BİTDİ): Godot redaktoru bağlantısı kəsildiyinə görə işə salınmadı. Gözlənilən: tramvay x=0, z=28.50, 5 nəfər ragdoll, tək adam idle, nəticə "... 5 nəfər həlak oldu".
+- [ ] Vizual yoxlama (ekran görüntüsü alınmadı): kamera açısı, HUD yerləşməsi, mini xəritə, düymələr, sağ/sol (mirror) doğruluğu, qolun görünüb-görünməməsi. İstifadəçi əl ilə oynayıb baxmalıdır (ENTER, SPACE).
+- [ ] 2–4-cü ssenarilər seçilirsə menyu "Bu ssenari hələ hazır deyil (Mərhələ 6)" göstərməlidir, ENTER işləməməlidir: sınanmayıb.
+
+Plan (maddələrin hamısı kodlaşdırılıb; yoxlama statusu yuxarıdadır):
 - [ ] `tram_controller.gd`: Path3D + Curve3D (əsas yol), PathFollow3D, sabit sürət `GameManager.SPEED` (9 m/s), `START_Z` = -60.
 - [ ] 5 seksiyalı greybox tramvay (seksiyalar ayrı node).
 - [ ] Rels greybox + strelka + budaq yolu (prototipdəki `smooth()` məntiqi Curve3D nöqtələrinə çevrilir).

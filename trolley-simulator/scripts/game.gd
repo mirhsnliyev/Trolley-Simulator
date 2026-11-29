@@ -1,0 +1,342 @@
+extends Node3D
+## Oyun səhnəsinin dirijoru: dünyanı qurur, tramvayı hərəkət etdirir, GameManager siqnallarına cavab verir.
+## Mərhələ 2: yalnız 1-ci ssenari (Qol) tam işləyir; 2–4 Mərhələ 6-da əlavə olunacaq.
+##
+## Qaçış axını: GameManager.start_run() -> run_started -> _build_scenario(); hər kadrda tramvay irəliləyir,
+## GameManager.update_tram_z() çağırılır; decide() -> decided -> qol çəkilir, tramvay budaq yola keçir;
+## yolun sonunda _crash(); 2.6 s sonra GameManager.finish() -> result_ready -> nəticə ekranı.
+##
+## Autotest: res://autotest.txt faylının məzmunu "on:act" və ya "on:idle" olarsa oyun özü başlayıb nəticəni konsola yazır və çıxır ("off" = sönmüş).
+
+const PathUtil := preload("res://scripts/path_util.gd")
+const TrackBuilder := preload("res://scripts/track_builder.gd")
+const TramScript := preload("res://scripts/tram_controller.gd")
+const PersonScript := preload("res://scripts/person.gd")
+const LeverScript := preload("res://scripts/switch_lever.gd")
+
+const SPEED := 9.0        # GameManager.SPEED ilə eyni olmalıdır
+const START_Z := -60.0    # GameManager.START_Z ilə eyni olmalıdır
+const PH_RUN := 1
+const PH_RESULT := 2
+
+@onready var _scn_root: Node3D = $ScenarioRoot
+@onready var _world: Node3D = $World
+@onready var _rig = $CameraRig
+@onready var _ui: CanvasLayer = $UI
+
+var gm: Node
+var sfx: Node
+var _hud
+var _result
+var _tram
+var _lever
+var _five: Array = []
+var _one = null
+var _route_idle := PackedVector2Array()
+var _route_act := PackedVector2Array()
+var _end_t := 0.0
+var _clk := 0.0
+var _horns := {}
+var _crash_view := false
+var _cx := 0.0
+var _cz := 0.0
+var _auto := ""
+var _auto_decided := false
+
+
+func _ready() -> void:
+	gm = get_node("/root/GameManager")
+	sfx = get_node("/root/SFX")
+	_build_environment()
+	_build_ground()
+	_hud = load("res://scenes/ui/hud.tscn").instantiate()
+	_ui.add_child(_hud)
+	_result = load("res://scenes/ui/result.tscn").instantiate()
+	_ui.add_child(_result)
+	gm.scenario_changed.connect(_enter_menu)
+	gm.run_started.connect(_on_run_started)
+	gm.decided.connect(_on_decided)
+	gm.deadline_missed.connect(_on_deadline_missed)
+	gm.result_ready.connect(_on_result_ready)
+	_enter_menu(int(gm.current))
+	if FileAccess.file_exists("res://autotest.txt"):
+		var flag := FileAccess.get_file_as_string("res://autotest.txt").strip_edges()
+		if flag.begins_with("on:"):   # yalnız "on:act" / "on:idle" məzmunu autotesti işə salar
+			_auto = flag.substr(3)
+			_auto_start.call_deferred()
+
+
+func _auto_start() -> void:
+	await get_tree().create_timer(0.5).timeout
+	print("[AUTOTEST] rejim: ", _auto)
+	gm.select_scenario(0)
+	gm.start_run()
+
+
+# ---------- Mühit ----------
+
+func _build_environment() -> void:
+	var sunset: bool = int(get_node("/root/GameSettings").mood) == 1
+	var horizon := Color("#f0a46c") if sunset else Color("#bcd4ec")
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#4f6ea3") if sunset else Color("#5f95d6")
+	sky_mat.sky_horizon_color = horizon
+	sky_mat.ground_horizon_color = Color("#b38a7c") if sunset else Color("#9fb4c4")
+	sky_mat.ground_bottom_color = Color("#3a3a40")
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.8
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.fog_enabled = true
+	env.fog_light_color = horizon
+	env.fog_density = 0.0035
+	var we := WorldEnvironment.new()
+	we.environment = env
+	_world.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.72, 0.48) if sunset else Color(1.0, 0.97, 0.9)
+	sun.light_energy = 1.4
+	sun.rotation_degrees = Vector3(-22.0 if sunset else -50.0, 140.0, 0.0)
+	sun.shadow_enabled = get_node("/root/GameSettings").is_high()
+	sun.directional_shadow_max_distance = 140.0
+	_world.add_child(sun)
+
+
+func _build_ground() -> void:
+	var g := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(600, 600)
+	g.mesh = pm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("#4a4640")
+	m.roughness = 0.9
+	g.material_override = m
+	_world.add_child(g)
+
+
+# ---------- Ssenari dünyası ----------
+
+func _make_person(color: Color):
+	var p = PersonScript.new()
+	p.setup(color)
+	return p
+
+
+func _build_scenario() -> void:
+	for c in _scn_root.get_children():
+		c.queue_free()
+	_five.clear()
+	_one = null
+	_lever = null
+	var s = gm.scenario()
+	_route_idle = PathUtil.route(s, false, START_Z)
+	_route_act = PathUtil.route(s, true, START_Z)
+	_scn_root.add_child(TrackBuilder.build_track(PathUtil.visual_route(s, false, START_Z)))
+	var rt := int(s.route_act)
+	if rt == 1 or rt == 2:   # budaq / dövrə yolu: yalnız ayrılma nöqtəsindən sonrakı hissə çəkilir
+		var br := PackedVector2Array()
+		for p in PathUtil.visual_route(s, true, START_Z):
+			if p.y >= -4.001:
+				br.append(p)
+		_scn_root.add_child(TrackBuilder.build_track(br, 0.005))
+
+	_tram = TramScript.new()
+	_scn_root.add_child(_tram)
+	_tram.reset(_route_idle)
+
+	var offs := [Vector2(-1.3, 30.0), Vector2(-0.5, 31.0), Vector2(0.3, 30.4), Vector2(1.1, 31.4), Vector2(-0.1, 32.2)]
+	var cols := [Color("#3d4a5c"), Color("#b9a58a"), Color("#6b4f3a"), Color("#4a6a52"), Color("#8c3b3b")]
+	for k in 5:
+		var p = _make_person(cols[k])
+		p.position = Vector3(offs[k].x, 0.0, offs[k].y)
+		_scn_root.add_child(p)
+		_five.append(p)
+	if rt == 1:   # sağdakı budaq yolda tək adam
+		_one = _make_person(Color("#e0b030"))
+		_one.position = Vector3(6.0 * PathUtil.RIGHT, 0.0, 30.0)
+		_scn_root.add_child(_one)
+	if s.uses_lever:
+		_lever = LeverScript.new()
+		_lever.position = Vector3(-3.4, 0.0, -9.0)   # yolun sağ tərəfi (kameraya görə)
+		_scn_root.add_child(_lever)
+
+
+func _enter_menu(_index: int = 0) -> void:
+	Engine.time_scale = 1.0
+	_crash_view = false
+	sfx.stop_all()
+	_result.hide_result()
+	_build_scenario()
+	var names := ""
+	var k := 1
+	for sc in gm.scenarios:
+		names += "[%d] %s   " % [k, sc.ad]
+		k += 1
+	_hud.show_menu(gm.scenario(), names.strip_edges(), gm.is_implemented())
+	_hud.set_counts(5, 1)
+	_hud.set_banner("")
+	_rig.update_cam(1.0, 0, 0.0, START_Z, 99.0, true)
+
+
+func _on_run_started() -> void:
+	Engine.time_scale = 1.0
+	_crash_view = false
+	_horns.clear()
+	_auto_decided = false
+	_build_scenario()
+	sfx.stop_all()
+	sfx.loop("roll", 0.6)
+	_result.hide_result()
+	_hud.show_run(gm.scenario())
+	_hud.set_banner("")
+	_rig.update_cam(1.0, 0, 0.0, START_Z, 99.0, true)
+	print("[GAME] başladı: ssenari ", gm.scenario().id)
+
+
+func _on_decided(rt: float) -> void:
+	var s = gm.scenario()
+	if s.uses_lever and _lever != null:
+		_lever.pull()
+		sfx.play("lever", 0.8, 1.0, 0.0, 1.0)
+	_tram.set_route(_route_act)   # s saxlanılır: tramvay yolun ayrıldığı nöqtədən budaq yola keçir
+	print("[GAME] qərar: müdaxilə, rt=%.2f s" % rt)
+
+
+func _on_deadline_missed() -> void:
+	_hud.set_banner("VAXT BİTDİ", Color.RED)
+	print("[GAME] vaxt bitdi")
+
+
+func _on_result_ready(msg: String, judges: String, score: String) -> void:
+	Engine.time_scale = 1.0
+	_result.show_result(msg, judges, score)
+	_hud.show_result_state()
+	print("[GAME] nəticə: ", msg)
+	print("[GAME] ", judges.replace("\n", " | "))
+	print("[GAME] ", score.replace("\n", " | "))
+	if _auto != "":
+		var head: Vector3 = _tram.head()
+		print("[AUTOTEST] tramvay z=%.2f x=%.2f | 5 nəfər: %s | tək adam: %s" % [head.z, head.x, _victim_state(_five), _victim_state([_one])])
+		get_tree().quit()
+
+
+func _victim_state(list: Array) -> String:
+	var out := []
+	for v in list:
+		if v != null:
+			out.append("%s(%.1f,%.1f,%.1f)" % [str(v.mode), v.position.x, v.position.y, v.position.z])
+	return ", ".join(out)
+
+
+# ---------- Hər kadr ----------
+
+func _process(delta: float) -> void:
+	_clk += delta
+	var real: float = delta / maxf(Engine.time_scale, 0.001)   # yavaş çəkilişdən asılı olmayan real vaxt
+	var phase: int = int(gm.phase)
+	var fx := 0.0
+	var fz := START_Z
+	var left := 99.0
+	if _tram != null:
+		var running: bool = phase == PH_RUN and not gm.crashed
+		if phase == PH_RUN:
+			if running:
+				_tram.advance(SPEED * real)
+				left = _tram.length - _tram.s
+				_check_horns(left)
+			var h: Vector3 = _tram.head()
+			fx = h.x
+			fz = h.z
+			gm.update_tram_z(h.z)
+			if running and _tram.at_end():
+				_crash(h)
+			if gm.crashed:
+				Engine.time_scale = minf(1.0, Engine.time_scale + real * 0.55)   # qəzadan sonra yavaş çəkiliş
+				if gm.run_time() - _end_t > 2.6:
+					gm.finish()
+			if _auto == "act" and not _auto_decided and not gm.crashed and gm.remaining < 2.0:
+				_auto_decided = true
+				gm.decide()
+		elif phase == PH_RESULT:
+			var h2: Vector3 = _tram.head()
+			fx = h2.x
+			fz = h2.z
+		_tram.apply_pose(_clk, running)
+		_update_people(phase, fz)
+	var mode := 1 if _crash_view else 0
+	_rig.update_cam(delta, mode, fx, fz, left, false, _cx, _cz)
+	_update_hud(phase, fx, fz)
+
+
+func _update_people(phase: int, tram_z: float) -> void:
+	for p in _five:
+		if p.mode == &"ragdoll":
+			continue
+		var near: bool = phase == PH_RUN and not gm.crashed and p.position.z - tram_z > 0.0 and p.position.z - tram_z < 42.0
+		p.mode = &"scared" if near else &"idle"
+	if _one != null and _one.mode != &"ragdoll":
+		var near1: bool = phase == PH_RUN and not gm.crashed and _one.position.z - tram_z > 0.0 and _one.position.z - tram_z < 42.0
+		_one.mode = &"scared" if near1 else &"idle"
+
+
+func _update_hud(phase: int, fx: float, fz: float) -> void:
+	if phase == PH_RUN:
+		var s = gm.scenario()
+		var total: float = (s.dl - START_Z) / SPEED
+		if not gm.acted and not gm.late:
+			_hud.tick(0, maxf(0.0, gm.remaining), clampf(gm.remaining / total, 0.0, 1.0), 0.0)
+		elif gm.acted:
+			_hud.tick(1, 0.0, 0.0, gm.reaction_time)
+		else:
+			_hud.tick(2, 0.0, 0.0, 0.0)
+	var cx := 0.0
+	var cz := 0.0
+	for p in _five:
+		cx += p.position.x
+		cz += p.position.z
+	var n := maxf(1.0, float(_five.size()))
+	var one_pos := Vector2.ZERO
+	if _one != null:
+		one_pos = Vector2(_one.position.x, _one.position.z)
+	_hud.set_minimap(fx, fz, Vector2(cx / n, cz / n), one_pos, _one != null)
+
+
+func _check_horns(left: float) -> void:
+	for th in [34, 15]:
+		if left < th and not _horns.has(th):
+			_horns[th] = true
+			sfx.play("horn", 0.9, 1.0, 0.0, 2.5)
+
+
+## Toqquşma (prototipdəki crash()): qurbanlar uçur, səslər, kamera, yavaş çəkiliş.
+func _crash(h: Vector3) -> void:
+	gm.notify_crash()
+	_crash_view = true
+	_cx = h.x
+	_cz = h.z
+	_end_t = gm.run_time()
+	Engine.time_scale = 0.25
+	_rig.shake = 1.0
+	_hud.flash()
+	var victims: Array = [_one] if gm.acted else _five
+	var fwd := Vector3(sin(h.y), 0.0, cos(h.y))
+	sfx.stop_loop("roll")
+	var many := victims.size() > 1
+	var idx := 0
+	for v in victims:
+		if v == null:
+			continue
+		sfx.play("crunch", 0.7 if many else 0.9, randf_range(0.9, 1.1), idx * 0.05 + randf() * 0.05, 1.5)
+		sfx.play("scream", 0.65 if many else 0.9, randf_range(0.92, 1.08), 0.12 + randf() * 0.3, 2.5)
+		v.hit(fwd, h.x, h.z)
+		idx += 1
+	if gm.acted:
+		_hud.set_banner("1 nəfər həlak oldu, 5 nəfər xilas oldu", Color.LIME)
+	else:
+		_hud.set_banner("5 nəfər həlak oldu", Color.RED)
+	print("[GAME] toqquşma: z=%.2f" % h.z)
