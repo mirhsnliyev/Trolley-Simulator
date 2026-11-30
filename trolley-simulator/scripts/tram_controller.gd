@@ -15,12 +15,46 @@ var s := 0.0                  # qabaq ucun yol boyu məsafəsi
 var _secs: Array[Node3D] = []
 
 
+const MODEL_DIR := "res://assets/models/"
+
+
 func _ready() -> void:
 	for k in SECTION_COUNT:
 		var sec := Node3D.new()
 		add_child(sec)
 		_secs.append(sec)
-		_build_section(sec, k)
+		if not _build_model(sec, k):
+			_build_section(sec, k)   # model yoxdursa greybox
+
+
+## Blender-dən export olunmuş .glb seksiyasını qoşur. Tapmasa false qaytarır (greybox istifadə olunur).
+## Seksiya növləri: 0 = baş, 1–3 = orta (2-ci pantoqraflı), 4 = quyruq.
+func _build_model(sec: Node3D, k: int) -> bool:
+	var kind := "mid"
+	if k == 0:
+		kind = "head"
+	elif k == SECTION_COUNT - 1:
+		kind = "tail"
+	elif k == 2:
+		kind = "midpan"
+	var path := MODEL_DIR + "tram_%s.glb" % kind
+	if not ResourceLoader.exists(path):
+		return false
+	var ps := load(path) as PackedScene
+	if ps == null:
+		return false
+	sec.add_child(ps.instantiate())
+	if k == 0:   # "28 Baku" yazısı baş seksiyanın lövhəsinin üstündə
+		var lbl := Label3D.new()
+		lbl.text = "28 Baku"
+		lbl.font_size = 48
+		lbl.pixel_size = 0.0045
+		lbl.modulate = Color("#2a1500")
+		lbl.outline_size = 0
+		lbl.position = Vector3(0, 2.86, 1.05)
+		lbl.rotation_degrees.x = -34.2
+		sec.add_child(lbl)
+	return true
 
 
 func set_route(r: PackedVector2Array) -> void:

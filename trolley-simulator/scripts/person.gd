@@ -1,12 +1,38 @@
 extends Node3D
-## Greybox insan: kapsul gövdə + baş + 2 qol. Rejimlər: idle (sakit), scared (qorxur), ragdoll (zərbədən sonra).
+## İnsan: Blender-dən gələn person.glb (skelet + idle/scared/walk animasiyası).
+## Model yoxdursa greybox kapsula qayıdır. Rejimlər: idle, scared, ragdoll.
 ## Ragdoll prototipdəki ragdoll_step-in köçürməsidir (cazibə 18, sıçrayış, sürüşmə).
-## Origin ayaqların yerindədir. Model +Z-ə baxır.
+## Origin ayaqların yerindədir. Model Blender-də +Z-ə baxır; burada 180° fırladılıb ki, tramvaya (−Z) baxsın.
 
+const MODEL_PATH := "res://assets/models/person.glb"
 const GRAVITY := 18.0
 const GROUND_Y := 0.28   # uzanmış bədən oxunun yerdən hündürlüyü (gövdə radiusu)
 
-var mode: StringName = &"idle"
+## 8 görünüş variantı: geyim/dəri/saç rəngləri, saç tipi və aksesuarlar (referans lövhədəki insan modelləri).
+## hair: "short" | "long" | "cap" | "none". extras: backpack, handbag, coat_long, jacket.
+const VARIANTS := [
+	{"cloth": Color("#2b2f3a"), "pants": Color("#2c3e5c"), "skin": Color("#d9a984"), "hair_c": Color("#1a1410"), "hair": "short", "extras": ["jacket"], "scale": 1.02},
+	{"cloth": Color("#c9ae8c"), "pants": Color("#1c1c20"), "skin": Color("#e8c4a4"), "hair_c": Color("#4a3020"), "hair": "long", "extras": ["coat_long", "handbag"], "scale": 0.95},
+	{"cloth": Color("#6f747c"), "pants": Color("#25344f"), "skin": Color("#c68e6a"), "hair_c": Color("#15110d"), "hair": "short", "extras": ["backpack"], "scale": 1.0},
+	{"cloth": Color("#2a2a31"), "pants": Color("#1f2a44"), "skin": Color("#d9a984"), "hair_c": Color("#0d0b0a"), "hair": "long", "extras": ["handbag"], "scale": 0.96},
+	{"cloth": Color("#1c2745"), "pants": Color("#1c2745"), "skin": Color("#c68e6a"), "hair_c": Color("#2a1d12"), "hair": "short", "extras": ["jacket"], "scale": 1.05},
+	{"cloth": Color("#4a5a4a"), "pants": Color("#3b3b3b"), "skin": Color("#8d5a3e"), "hair_c": Color("#2a2a2a"), "hair": "cap", "extras": ["backpack"], "scale": 1.0},
+	{"cloth": Color("#6b5d49"), "pants": Color("#2d2d2d"), "skin": Color("#e8c4a4"), "hair_c": Color("#8a8a8a"), "hair": "cap", "extras": ["coat_long"], "scale": 0.98},
+	{"cloth": Color("#d7cbbd"), "pants": Color("#3a4f78"), "skin": Color("#d9a984"), "hair_c": Color("#5a3a22"), "hair": "long", "extras": ["coat_long"], "scale": 0.97},
+]
+
+var mode: StringName = &"idle":
+	set(v):
+		if v == mode:
+			return
+		mode = v
+		if _anim != null:
+			if v == &"idle":
+				_play("idle", 1.0)
+			elif v == &"scared":
+				_play("scared", 1.0)
+			elif v == &"ragdoll":
+				_play("scared", 1.6)   # uçarkən qolları çırpılır
 var base_y := 0.0
 var ph := 0.0
 var is_down := false
@@ -22,53 +48,91 @@ var spin_to := 88.0
 var rz_t := 0.0
 
 var _t := 0.0
+var _model: Node3D = null
+var _anim: AnimationPlayer = null
+var _anim_names := {}
 var _arms: Array[Node3D] = []
 var _signs: Array[float] = []
+var _frozen := false
 
 
-## Gövdəni qurur. color: geyim rəngi.
-func setup(color: Color, height: float = 1.75) -> void:
+## variant: VARIANTS indeksi. Hər dəfə eyni indeks eyni görünüşü verir.
+func setup_variant(index: int) -> void:
+	setup(VARIANTS[index % VARIANTS.size()])
+
+
+func setup(cfg: Dictionary) -> void:
 	ph = randf() * TAU
-	var cloth := StandardMaterial3D.new()
-	cloth.albedo_color = color
-	cloth.roughness = 0.85
-	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color("#d9a984")
-	skin.roughness = 0.8
+	if ResourceLoader.exists(MODEL_PATH):
+		var ps := load(MODEL_PATH) as PackedScene
+		if ps != null:
+			_model = ps.instantiate() as Node3D
+			_model.rotation_degrees.y = 180.0
+			var sc: float = cfg.get("scale", 1.0)
+			_model.scale = Vector3(sc, sc, sc)
+			add_child(_model)
+			_tint(_model, cfg)
+			_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			_prepare_anims()
+			_play("idle", 1.0)
+			return
+	_setup_greybox(cfg.get("cloth", Color("#3d4a5c")))
 
-	var body := MeshInstance3D.new()
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.26
-	cap.height = height - 0.3
-	body.mesh = cap
-	body.material_override = cloth
-	body.position.y = (height - 0.3) * 0.5
-	add_child(body)
 
-	var head := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.14
-	sph.height = 0.28
-	head.mesh = sph
-	head.material_override = skin
-	head.position.y = height - 0.12
-	add_child(head)
+## Mesh-ləri gəzir: aksesuarları göstərir/gizlədir, materialları rənglər (m_skin, m_cloth, ...).
+func _tint(n: Node, cfg: Dictionary) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		var nm := String(mi.name)
+		if nm.begins_with("PERSON_") and nm != "PERSON_Body":
+			var part := nm.trim_prefix("PERSON_")
+			var vis := false
+			if part.begins_with("hair_"):
+				vis = cfg.get("hair", "short") == part.trim_prefix("hair_")
+			elif part == "cap":
+				vis = cfg.get("hair", "short") == "cap"
+			else:
+				vis = cfg.get("extras", []).has(part)
+			mi.visible = vis
+		if mi.mesh != null:
+			for s in mi.mesh.get_surface_count():
+				var base := mi.mesh.surface_get_material(s) as StandardMaterial3D
+				if base == null:
+					continue
+				var key := base.resource_name.trim_prefix("m_")
+				var col = null
+				if key == "hair":
+					col = cfg.get("hair_c", null)
+				elif key == "acc":
+					col = cfg.get("acc", null)
+				else:
+					col = cfg.get(key, null)
+				if col != null:
+					var m := base.duplicate() as StandardMaterial3D
+					m.albedo_color = col
+					mi.set_surface_override_material(s, m)
+	for c in n.get_children():
+		_tint(c, cfg)
 
-	for sgn in [-1.0, 1.0]:
-		var pivot := Node3D.new()
-		pivot.position = Vector3(sgn * 0.33, height - 0.4, 0.0)
-		var arm := MeshInstance3D.new()
-		var ac := CapsuleMesh.new()
-		ac.radius = 0.06
-		ac.height = 0.62
-		arm.mesh = ac
-		arm.material_override = cloth
-		arm.position.y = -0.3
-		pivot.add_child(arm)
-		add_child(pivot)
-		_arms.append(pivot)
-		_signs.append(sgn)
-		pivot.rotation_degrees.z = sgn * 6.0
+
+func _prepare_anims() -> void:
+	if _anim == null:
+		return
+	for base in ["idle", "scared", "walk"]:
+		for n in _anim.get_animation_list():
+			if String(n).begins_with(base):
+				_anim_names[base] = n
+				_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+
+
+func _play(base: String, speed: float) -> void:
+	if _anim == null or not _anim_names.has(base):
+		return
+	_frozen = false
+	_anim.speed_scale = speed
+	if _anim.current_animation != _anim_names[base]:
+		_anim.play(_anim_names[base])
+		_anim.seek(randf() * maxf(0.1, _anim.current_animation_length))
 
 
 ## Tramvay toqquşması: uçuş sürəti və fırlanma təyin edir (prototipdəki crash() hissəsi).
@@ -90,17 +154,10 @@ func hit(fwd: Vector3, tx: float, tz: float) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if mode == &"idle":
-		rotation_degrees.z = sin(_t * 1.3 + ph) * 1.2
-		for i in _arms.size():
-			_arms[i].rotation_degrees.z = _signs[i] * (6.0 + sin(_t * 1.7 + ph) * 2.0)
-	elif mode == &"scared":
-		rotation_degrees.z = sin(_t * 9.0 + ph) * 3.5
-		position.y = base_y + absf(sin(_t * 8.0 + ph)) * 0.05
-		for i in _arms.size():
-			_arms[i].rotation_degrees.z = _signs[i] * (150.0 + sin(_t * 14.0 + _signs[i]) * 25.0)
-	elif mode == &"ragdoll":
+	if mode == &"ragdoll":
 		_ragdoll(delta)
+	elif _anim == null:
+		_greybox_idle_scared()
 
 
 func _ragdoll(dt: float) -> void:
@@ -112,8 +169,9 @@ func _ragdoll(dt: float) -> void:
 	var u := minf(1.0, fly_age / maxf(0.2, fly_T))
 	rotation_degrees.x = spin_to * (u * u * (3.0 - 2.0 * u))
 	rotation_degrees.z += (rz_t - rotation_degrees.z) * minf(1.0, 6.0 * dt)
-	for i in _arms.size():
-		_arms[i].rotation_degrees.z = _signs[i] * (50.0 + 55.0 * sin(fly_age * 20.0 + _signs[i]) * exp(-fly_age * 2.2))
+	if _anim == null:
+		for i in _arms.size():
+			_arms[i].rotation_degrees.z = _signs[i] * (50.0 + 55.0 * sin(fly_age * 20.0 + _signs[i]) * exp(-fly_age * 2.2))
 	if position.y <= GROUND_Y and vy <= 0.0:
 		position.y = GROUND_Y
 		if vy < -3.0:                       # yerə dəyib sıçrayır
@@ -125,3 +183,60 @@ func _ragdoll(dt: float) -> void:
 			vx *= f
 			vz *= f
 			vy = 0.0
+			if _anim != null and not _frozen and vx * vx + vz * vz < 0.6:
+				_anim.pause()               # hərəkətsiz yatır
+				_frozen = true
+
+
+# ---------- Greybox ehtiyat variantı (model yoxdursa) ----------
+
+func _setup_greybox(color: Color, height: float = 1.75) -> void:
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = color
+	cloth.roughness = 0.85
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color("#d9a984")
+	skin.roughness = 0.8
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.26
+	cap.height = height - 0.3
+	body.mesh = cap
+	body.material_override = cloth
+	body.position.y = (height - 0.3) * 0.5
+	add_child(body)
+	var head := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.14
+	sph.height = 0.28
+	head.mesh = sph
+	head.material_override = skin
+	head.position.y = height - 0.12
+	add_child(head)
+	for sgn in [-1.0, 1.0]:
+		var pivot := Node3D.new()
+		pivot.position = Vector3(sgn * 0.33, height - 0.4, 0.0)
+		var arm := MeshInstance3D.new()
+		var ac := CapsuleMesh.new()
+		ac.radius = 0.06
+		ac.height = 0.62
+		arm.mesh = ac
+		arm.material_override = cloth
+		arm.position.y = -0.3
+		pivot.add_child(arm)
+		add_child(pivot)
+		_arms.append(pivot)
+		_signs.append(sgn)
+		pivot.rotation_degrees.z = sgn * 6.0
+
+
+func _greybox_idle_scared() -> void:
+	if mode == &"idle":
+		rotation_degrees.z = sin(_t * 1.3 + ph) * 1.2
+		for i in _arms.size():
+			_arms[i].rotation_degrees.z = _signs[i] * (6.0 + sin(_t * 1.7 + ph) * 2.0)
+	elif mode == &"scared":
+		rotation_degrees.z = sin(_t * 9.0 + ph) * 3.5
+		position.y = base_y + absf(sin(_t * 8.0 + ph)) * 0.05
+		for i in _arms.size():
+			_arms[i].rotation_degrees.z = _signs[i] * (150.0 + sin(_t * 14.0 + _signs[i]) * 25.0)

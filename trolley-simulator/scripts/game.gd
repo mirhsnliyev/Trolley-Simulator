@@ -127,9 +127,9 @@ func _build_ground() -> void:
 
 # ---------- Ssenari dünyası ----------
 
-func _make_person(color: Color):
+func _make_person(variant: int):
 	var p = PersonScript.new()
-	p.setup(color)
+	p.setup_variant(variant)
 	return p
 
 
@@ -156,14 +156,14 @@ func _build_scenario() -> void:
 	_tram.reset(_route_idle)
 
 	var offs := [Vector2(-1.3, 30.0), Vector2(-0.5, 31.0), Vector2(0.3, 30.4), Vector2(1.1, 31.4), Vector2(-0.1, 32.2)]
-	var cols := [Color("#3d4a5c"), Color("#b9a58a"), Color("#6b4f3a"), Color("#4a6a52"), Color("#8c3b3b")]
+	# İnsan görünüşləri PersonScript.VARIANTS-dədir
 	for k in 5:
-		var p = _make_person(cols[k])
+		var p = _make_person(k)
 		p.position = Vector3(offs[k].x, 0.0, offs[k].y)
 		_scn_root.add_child(p)
 		_five.append(p)
 	if rt == 1:   # sağdakı budaq yolda tək adam
-		_one = _make_person(Color("#e0b030"))
+		_one = _make_person(5)
 		_one.position = Vector3(6.0 * PathUtil.RIGHT, 0.0, 30.0)
 		_scn_root.add_child(_one)
 	if s.uses_lever:

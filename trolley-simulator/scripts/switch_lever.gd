@@ -1,17 +1,38 @@
 extends Node3D
-## Strelka qolu (greybox): beton postament, mexanizm, qırmızı topuzlu qol.
-## pull(): prototipdəki animasiya (28° -> 31° -> -28°).
+## Strelka qolu: Blender modeli (lever_base.glb postament + lever_stick.glb qol), yoxdursa greybox.
+## pull(): prototipdəki animasiya (28° -> 31° -> -28°). Qolun fırlanma nöqtəsi (pivot) yerdən 0.6 m hündürlükdədir.
+
+const BASE_PATH := "res://assets/models/lever_base.glb"
+const STICK_PATH := "res://assets/models/lever_stick.glb"
 
 var stick: Node3D
 var pulled := false
 
 
 func _ready() -> void:
-	_box(Vector3(0.9, 0.35, 0.9), Vector3(0, 0.175, 0), Color("#8d8a84"), 0.95)   # beton postament
-	_box(Vector3(0.5, 0.25, 0.35), Vector3(0, 0.47, 0), Color("#2b2e33"), 0.6, 0.6)  # dəmir mexanizm
 	stick = Node3D.new()
 	stick.position = Vector3(0, 0.6, 0)
+	if not _build_model():
+		_build_greybox()
 	add_child(stick)
+	reset()
+
+
+func _build_model() -> bool:
+	if not (ResourceLoader.exists(BASE_PATH) and ResourceLoader.exists(STICK_PATH)):
+		return false
+	var base_ps := load(BASE_PATH) as PackedScene
+	var stick_ps := load(STICK_PATH) as PackedScene
+	if base_ps == null or stick_ps == null:
+		return false
+	add_child(base_ps.instantiate())
+	stick.add_child(stick_ps.instantiate())   # model origin-i pivotdadır
+	return true
+
+
+func _build_greybox() -> void:
+	_box(Vector3(0.95, 0.95, 0.35), Vector3(0, 0.175, 0), Color("#8d8a84"), 0.95)
+	_box(Vector3(0.5, 0.25, 0.35), Vector3(0, 0.47, 0), Color("#2b2e33"), 0.6, 0.6)
 	var rod := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.04
@@ -29,7 +50,6 @@ func _ready() -> void:
 	knob.position.y = 1.15
 	knob.material_override = _mat(Color("#d62828"), 0.35)
 	stick.add_child(knob)
-	reset()
 
 
 func reset() -> void:

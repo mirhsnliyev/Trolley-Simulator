@@ -207,7 +207,26 @@ Plan (maddələrin hamısı kodlaşdırılıb; yoxlama statusu yuxarıdadır):
 - [ ] `game.tscn` ilə `main_menu.tscn` arasında keçid (`game_manager` vəziyyətinə görə).
 - [ ] Sınaq: Godot-da işə sal, xətaları düzəlt, mümkün olan yoxlamanı et, göstər.
 
-### Mərhələ 3: Blender asset-ləri (tramvay, rels, qol, insanlar) → import — başlamayıb
+### Mərhələ 3: Blender asset-ləri (tramvay, rels, qol, insanlar) → import — DAVAM EDIR (2026-11-30)
+**Edildi:**
+- [x] Blender MCP qoşulu (5.3.0; addon protokol 16 < gözlənilən 17, işləyir). Blender-dən `/home/dragon/Tranvay simulatoru/...` yoluna birbaşa yazıla bilir.
+- [x] Tramvay seksiyaları Blender-də prosedural quruldu, `assets/models/tram_{head,mid,midpan,tail}.glb` (hər biri ~50 KB, 450–530 üzlü) və mənbə `assets/blender/trolley_assets.blend` saxlandı. Qabaq = Blender -Y (glTF +Z). Seksiya uzunluğu 3.7 m (pitch 4.0), körük arxada. Bazı materiallar: tram_yellow, graphite, glass (alpha .88), roof, steel, rubber, headlight/taillight/sign (emissive).
+- [x] `tram_controller.gd`: seksiyalar `.glb`-dən yüklənir (0=baş, 1,3=orta, 2=pantoqraflı, 4=quyruq), `.glb` yoxdursa greybox-a qaydır. Baş seksiyada "28 Baku" Label3D.
+
+**Import problemi HƏLL OLUNDU (2026-11-30):** istifadəçi Godot-u fokuslandırdıqdan sonra `.glb` faylları import olundu (`.import` faylları yarandı). Oyun xətasız açılır (0 debugger xətası), ekran görüntülərində yeni tramvay görünür: baş seksiya (maili ön şüşə, fənərlər), yan pəncərələr/qapılar, bogilər, damda kondisioner blokları və pantoqraf, 5 seksiya yolun əyrişini izləyir. **Qayda:** Blender-dən yeni `.glb` yazanda Godot pilləsinə fokus vermək lazımdır, əks halda `rescan_filesystem` "scan already in progress" verir və import başlamır.
+
+Görüntüdə təyin olunmuş qeydlər: "28 Baku" yazısı ön şüşədə (kamera arxada olduğu üçün) hələ yoxlanılmayıb; quyruq seksiyanın qaz fonərləri və pantoqraf kontakt xətti yaxın planda yoxlanmayıb.
+
+**Qalan (Mərhələ 3):** rels moduluna/strelkaya detal, qol (lever) modeli, insan modelləri (8–10 varyant + skelet/animasiya), import yoxlaması, `game.gd`-də greybox insan/qolun modellərlə dəyişdirilməsi.
+**Mərhələ 3 davamı (2026-11-30, 2-ci hissə):**
+- [x] Bevel xətası tapıldı və düzəldildi: `bmesh.ops.bevel` yeni üzlərin material indeksini 0 (ilk material) qoyur, buna görə damların kənarları sarı görünürdü. Həll: obyekt yaradan əvvəl `set(bm.faces)` saxla, bevel-dən sonra FARQ olan bütün üzlərə (və skinned mesh-də təpələrə çəki) material ver. Tramvay + qol yenidən export olundu.
+- [x] Qol: `lever_base.glb` (beton postament, dəmir mexanizm, kvadrant) və `lever_stick.glb` (qol, qarşı çəki, qırmızı topuz; origin = pivot). `switch_lever.gd` bunları yükləyir (greybox ehtiyat).
+- [x] İnsan: `person.glb` (160 KB): 11 sümüklü skelet (hips, spine, head, qollar, ayaqlar), `PERSON_Body` (skin/cloth/pants/shoes) + aksesuarlar `PERSON_hair_short/long`, `cap`, `backpack`, `handbag`, `coat_long`, `jacket`; materiallar `m_skin, m_cloth, m_pants, m_shoes, m_hair, m_acc`; animasiyalar `idle-loop`, `scared-loop`, `walk-loop` (NLA track kimi export). Xarakter Blender-də -Y-ə baxar (L = +X); Godot-da +Z-ə baxar, `person.gd` 180° fırladır.
+- [x] `person.gd` yenidən yazıldı: `setup_variant(i)`, 8 görünüş (`VARIANTS`), aksesuar göstər/gizlət, material rəngləri, `mode` setter animasiyanı dəyişir (idle/scared; ragdoll zamanı scared 1.6x, yerdə dayananda `pause`), model yoxdursa greybox. `game.gd`: 5 nəfər variant 0–4, tək adam variant 5.
+- [x] ~~GÖZLƏYƏN~~ (həll olundu, aşağıya bax): Godot yeni/dəyişmiş `.glb`-ləri import etməlidir (`person.glb.import` yoxdur; tramvay və qolun `.glb`-ləri dəyişib, yenidən import lazımdır). Godot pilləsinə fokus ver. Sonra: oyunu işə salıb insanların animasiyasını, aksesuarları, qolun və tramvayın yeni materiallarını ekran görüntüsündə yoxla; `get_debugger_errors`.
+- [x] **Yoxlama (2026-11-30):** import oldu (`person.glb.import` yarandı), 0 debugger xətası. Ekran görüntülərində: 5 nəfər fərqli geyim/saç/çanta ilə görünür (paltolar, çantalar, kepka), tramvay yaxınlaşanda `scared` animasiyası (qollar yuxarı), qurban yerə yatır, tramvay baş seksiyası qapılar/pəncərələr/təkərlərlə görünür, yeni qol (beton postament, qırmızı topuz) çəkiləndə dönür. Nəticə panelinin alt sətrləri taşırdı → panel hündürləşdirildi (offset_top -400), yenidən yoxlanılmayıb. `walk` animasiyası hələ istifadə olunmur, `idle` animasiyası yaxi planında yoxlanmayıb.
+- [ ] Qalan: rels/strelka detalı (`track_builder.gd`-də rels profili + daş döşəmə materialı — Mərhələ 4–5 ilə birləşdirmək olar), `walk` animasiyasının istifadəsi (Mərhələ 4: yolçular).
+
 ### Mərhələ 4: Mühit (bulvar, binalar, körpü, dayanacaq, lampalar, ağaclar, Alov Qüllələri) — başlamayıb
 ### Mərhələ 5: İşıqlandırma/post-process (SDFGI, SSAO, SSR, glow, volumetric fog, ACES), yaş döşəmə — başlamayıb
 ### Mərhələ 6: Ssenari 2–4 (itələmə, dövrə yolu, ragdoll) — başlamayıb
