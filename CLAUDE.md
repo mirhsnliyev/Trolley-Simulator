@@ -109,15 +109,15 @@ Bu ciddi əxlaqi fəlsəfə tədqiqat/maarifləndirmə simulyatorudur. Zorakıl�
 
 # İŞ JURNALI (hər mərhələdən sonra yenilənir)
 
-**Son yenilənmə:** 2026-12-01 | **Cari vəziyyət:** Mərhələ 1 tamamlandı, git qurulub (GitHub-a bağlı), Ursina tərk edildi. Mərhələ 2 (greybox) TAMAMLANDI (avtotest + ekran görüntüləri ilə yoxlanıb). Mərhələ 3 (Blender asset-ləri: tramvay, qol, insan → Godot import) TAMAMLANDI (2026-11-30). Növbəti: Mərhələ 4 (mühit). 2026-12-01: Godot MCP (server 0.4.0, `mcp__godot__*`) və Blender MCP (5.3.0, protokol 17/17) qoşulu olduğu yoxlanıldı.
+**Son yenilənmə:** 2026-12-01 | **Cari vəziyyət:** Mərhələ 1 tamamlandı, git qurulub (GitHub-a bağlı), Ursina tərk edildi. Mərhələ 2 (greybox) TAMAMLANDI (avtotest + ekran görüntüləri ilə yoxlanıb). Mərhələ 3 (Blender asset-ləri: tramvay, qol, insan → Godot import) TAMAMLANDI (2026-11-30). Mərhələ 4 (mühit) DAVAM EDİR: körpü, 3 bina variantı və `city.gd` hazırdır, aralıq commit edilib (aşağıda), oyunda hələ yoxlanmayıb. 2026-12-01: köhnə `godot-mcp` serverindən `godot-mcp-toolkit`-ə keçildi (alətlər `mcp__godot-mcp-toolkit__*`); `game_start`, `runtime_screenshot`, `input_simulate` yoxlanıldı və işləyir. Blender MCP (5.3.0, protokol 17/17) qoşuludur.
 
 ## A. Mühit və qovluqlar
 - Kök: `/home/dragon/Tranvay simulatoru/`
   - `design_references/`: 3 referans PNG (CLAUDE.md-dəki `reference/` bu qovluğa uyğundur).
   - `tramvay 3d/`: köhnə Ursina prototipi (`tramvay3d.py`, `sfx.py`, `audio/`, `font.ttf`). **Artıq işə salınmır və dəyişdirilmir.** Yalnız oxunan məntiq arxividir (bax B bölməsi).
   - `trolley-simulator/`: Godot layihəsi (işçi qovluq). Godot 4.7.2 (Forward+, Jolt Physics).
-- Godot MCP (`mcp__godot__*`, server 0.4.0, WS port 7951, HTTP 7952) qoşuludur. Claude konfiqurasiyasında server adı `godot`-dur: `node /home/dragon/MCP/godot-mcp/server/dist/index.js --project "/home/dragon/Tranvay simulatoru/trolley-simulator"` (`godot-mcp-toolkit` serveri istifadə olunmur; onun alətləri bu layihənin qeydlərinə uyğun deyil). Blender MCP qoşuludur (Blender 5.3.0, addon protokol 17/17, yenilənib). Poly Haven/Sketchfab/3D generatorlar Blender MCP-də SÖNDÜRÜLÜDÜR, buna görə materiallar prosedural olacaq.
-- `trolley-simulator/addons/godot_mcp` simvolik keçiddir: `/home/dragon/MCP/godot-mcp/addons/godot_mcp`. Layihədəki aktiv plagin isə `godot_mcp_toolkit`-dir (runtime serveri port 6570-də).
+- Godot MCP: **`godot-mcp-toolkit`** (alətlər `mcp__godot-mcp-toolkit__*`). Server `npx -y @npgamedev/godot-mcp-server@1.1.2` ilə qalxır; Claude konfiqurasiyasının `env` blokunda `GODOT_MCP_PROJECT_PATH="/home/dragon/Tranvay simulatoru/trolley-simulator"` OLMALIDIR, əks halda server layihəni `process.cwd()` ilə axtarır və hər çağırış `AUTH_FAILED: no registry entry for /home/dragon` verir. Redaktor həmin layihə ilə açıq olmalıdır (konsolda `[MCPRegistry]` sətri). Köhnə `godot-mcp` (`mcp__godot__*`) artıq istifadə olunmur. Blender MCP qoşuludur (Blender 5.3.0, addon protokol 17/17, yenilənib). Poly Haven/Sketchfab/3D generatorlar Blender MCP-də SÖNDÜRÜLÜDÜR, buna görə materiallar prosedural olacaq.
+- Layihədəki aktiv plagin `addons/godot_mcp_toolkit`-dir (runtime serveri port 6570-də, `project.godot`-da autoload `MCPRuntimeServer`). `addons/godot_mcp` köhnə serverin simvolik keçidi qalıqdır (`/home/dragon/MCP/godot-mcp/addons/godot_mcp`), plaginlər siyahısında aktiv deyil; istifadəçi istəsə silinə bilər. Köhnə `__MCPRuntimeBridge__` autoload-u `project.godot`-da YOXDUR (yoxlanıb 2026-12-01).
 
 ## B. Qəbul olunmuş qərarlar
 - **Mühərrik qərarı (2026-11-28):** Ursina mühərrikindən imtina edildi. Bütün iş yalnız **Godot (GDScript) və Blender** ilə görülür. Python/Ursina kodu yazılmır, işə salınmır, yenilənmir.
@@ -133,10 +133,18 @@ Bu ciddi əxlaqi fəlsəfə tədqiqat/maarifləndirmə simulyatorudur. Zorakıl�
 - Ssenari məlumatı `ScenarioData` Resource-dadır. Əlavə sahələr: `stop_z_idle`, `stop_z_act`, `route_act`, `uses_bridge`, `uses_lever`, `guilty`, `sub`.
 
 ## C. Texniki qeydlər (təkrar səhv etməmək üçün)
+
+**`godot-mcp-toolkit` alətləri (2026-12-01-də yoxlanıb):**
+- Əsas alətlər: `game_start` (`scene_path:"main"`, `if_running:"return"`; `runtime_port` 6570 və `runtime_ready:true` qaytarır), `game_stop`, `runtime_screenshot` (`image_detail`: low/mid/full; `image_response_mode:"disk"` faylı `user://screenshots/`-a yazır), `input_simulate`, `editor_get_console` (`level_filter`, `since_id`), `debugger_get_log`, `execute_code` (`channel:"runtime"` və ya `"editor"`; yalnız ifadə, `=`/`var` yoxdur), `script_read`/`script_edit`/`script_write` (`res://`; `.gd` üçün diaqnostika qaytarmalıdır, sxemə görə), `autoload_manage`, `node_*`. Qalan qruplar `discover_tools({request:"runtime_advanced"})` kimi aktivləşdirilir (runtime_advanced, input_map, lsp_code_analysis, editor_advanced, debugger, asset_ops, 3d_tools, classdb və s.).
+- `input_simulate` formatı: `{"event_type":"action","event_data":{"action":"start","pressed":true}}`, sonra `pressed:false` (`delay_after_ms` ilə gözləmə). Yoxlandı: `start` menyudan oyunu başladır (qalan vaxt taymeri və "Qolu Çək" düyməsi göründü).
+- Yoxlama axını: `game_start` → `input_simulate` → `runtime_screenshot` → `editor_get_console(level_filter:["error","warning"])` → `game_stop`. Redaktor açılışında konsolda 6 xəta çıxır (`Do not use progress dialog...`, `!tasks.has(p_task)`): Godot-un daxili import/progress məsələsidir, oyun skriptlərindən deyil, zərərsizdir.
+- Filesystem MCP yalnız layihə kökünü görür; `addons/godot_mcp` simvolik keçidinin hədəfi kənardadır (`Access denied`).
+
+**Köhnə `godot-mcp` serverindən qalma qeydlər (toolkit-də YOXLANMAYIB, istifadə etməzdən əvvəl yoxla):**
 - `configure_input_map` hadisə formatı: `{"type": "key", "key": "Space"}` (`keycode` işləmir).
 - `validate_script` autoload identifikatorlarını (məs. `SFX`) tanımır və yalançı xəta verir. Autoload-a `get_node_or_null("/root/AD")` ilə müraciət et.
 - `rescan_filesystem` zamanı `godot_mcp` plaginində `update_script_classes` xətası çıxır (4.7 ilə uyğunsuzluq). Yeni `class_name` tanınmasa layihəni redaktorda yenidən yüklə.
-- `eval_expression` və `game_screenshot` çalışan oyunda 20 san. timeout verir (runtime serveri toolkit-dədir, bu MCP-yə qoşulmur). Hələlik yoxlama: `run_scene` + `get_console_log` + `get_debugger_errors`. Runtime yoxlaması üçün `godot_mcp` runtime plaginini aktiv etmək lazım ola bilər. (Qeyd 2026-12-01: Mərhələ 2-də `game_screenshot`/`send_input_action` işlədi, timeout yalnız bəzi sessiyalarda olur.)
+**Ümumi qeydlər (alətdən asılı olmayan):**
 - Bu sessiyada **git aləti yoxdur** (yoxlandı, 2026-11-28): commit və push-ları istifadəçi əl ilə edir. Hər mərhələ sonunda təklif et: `git add -A && git commit -m "Mərhələ N: ..." && git push`. İstəsə `mcp-server-git` və ya Claude Code ilə mənim özüm də edə bilərəm.
 - `application/config/name` dəyişəndə toolkit user:// yolunu yenidən yaradır (zərərsiz xəbərdarlıq).
 - Şəkillər 1 MB limitdən böyük olduğundan fayl sistemi ilə açılmır; sessiyaya birbaşa yüklənəndə görünür.
@@ -234,16 +242,19 @@ Görüntüdə təyin olunmuş qeydlər: "28 Baku" yazısı ön şüşədə (kame
 - [ ] Nəticə panelinin hündürləşdirilməsi (offset_top -400) yenidən yoxlanılmayıb.
 - [ ] `idle` animasiyası yaxın planda yoxlanmayıb; "28 Baku" yazısı və quyruq fənərləri/pantoqraf kontakt xətti yaxın planda yoxlanmayıb.
 - [ ] `lever.wav` hələ yoxdur (istəyə bağlı).
-- [ ] Mərhələ 3 üçün git commit (istifadəçi edir): `git add -A && git commit -m "Mərhələ 3: Blender asset-ləri (tramvay, qol, insan)" && git push`.
+- [x] Mərhələ 3 üçün git commit: ayrıca Mərhələ 3 commiti edilib-edilmədiyi jurnalda qeyd olunmayıb; hər halda 2026-12-01-dəki `git add -A` commiti Mərhələ 3 fayllarını da əhatə edir.
 
 ### Mərhələ 4 (2026-12-01): Mühit — DAVAM EDIR
 **Edildi:**
 - [x] Blender: `bridge.glb` (beton tabə, 2 dayaq, şüşə-metal məhəccər, iki tərəfdə 26 pilləli maili pilləkən; 37.6 m en, tabə hündürlüyü 5.3 m, mərkəz z=16) və `bld_a/b/c.glb` (Haussmann üslubunda bej daş binalar: vitrinlər, pəncərə çərçivələri, 2-ci/4-cü mərtəbədə balkonlar, kornis, mansard dam, dormerlər; 6×5, 4×6, 8×4 kənar/mərtəbə). Blender-də görüntüləri yoxlanıldı. Importu olub (`.import` faylları var).
 - [x] `scripts/city.gd` (yeni): 700×700 torpaq, 2 səki (x=±8..14) + bordyur, körpü z=16, iki binalar cərgəsi x=±14 (seed=7, variantlar təsadüfi, körpü pilləkəni üçün z∈[6,26] boş); fasadlar yola baxar (sol cərgə +90°, sağ -90°). `game.gd`: `_build_ground()` indi `city.gd` yaradır.
 - [x] Skriptlər `validate_script`-dən keçir (0 debugger xətası).
+- [x] **Git (2026-12-01):** istifadəçi aralıq commit və push etdi: `cd "/home/dragon/Tranvay simulatoru" && git add -A && git commit -m "Mərhələ 4 (aralıq): körpü, 3 bina variantı, city.gd (oyunda yoxlanmayıb)" && git push`. Commit `git add -A` ilə bütün dəyişiklikləri əhatə edir (bridge.glb, bld_a/b/c.glb, city.gd, game.gd dəyişikliyi və b.). Qeyd: commit mesajına görə bu kod OYUNDA YOXLANMAYIB; geri qayıtmaq lazım olsa, bu commit "işləməsi təsdiqlənməmiş" nöqtədir. Push nəticəsi (xəta/uğur) mənə göstərilməyib.
 
-**AÇIQ PROBLEM:** Godot-da oyun (hətta `main_menu.tscn`) `run_scene` ilə başladıqda proses dərhal dayanır ("Debugging process stopped"), konsolda xəta yoxdur. Konsolda görünən "Failed to start Debug adapter on port 6006 / GDScript language server on port 6005: Already in use" ehtimal ki, başqa Godot redaktoru nüsxəsinin açıq olmasını göstərir. Həll yolu: bütün artıq Godot pəncərələrini bağla, yalnız bir redaktor saxla, layihəni yenidən aç; F5 ilə əl ilə sına. Təsdiqlənməyib.
-- [ ] Vizual yoxlama (körpü və binalar oyunda, kameradan görünüş, körpü dayaqlarının budaq yola dəyə-dəyməməsi, performans).
+**Əvvəlki "AÇIQ PROBLEM" (HALL OLUNDU, 2026-12-01):** `run_scene` dərhal dayanmırdı; port 6005/6006 xətası yox oldu (artıq yalnız bir redaktor). Oyun xətasız açılır, 0 debugger xətası. "Debugging process stopped" oyunçunun ESC ilə çıxışı və ya autotestin bitməsi idi.
+**(KÖHNƏ, toolkit-ə keçidlə HƏLL OLUNDU 2026-12-01: `runtime_screenshot` işləyir) AÇIQ PROBLEM (əlavə alət problemi):** `game_screenshot`, `game_scene_tree`, `eval_expression` bu sessiyada "No active debug session" verir (oyun işləyir, `is_playing` true). `godot_mcp` plaginin `mcp_debugger_plugin.gd`-si sessiyanı aktiv saymayır; səbəb təsdiqlənmədi (`eval_editor_expression` Godot 4.7-də `Engine`/`ProjectSettings` adlarını tanımır, buna görə plagin vəziyyəti yoxlanıla bilmədi). Ehtimal olunan həll: redaktoru tam yenidən başlat və ya Project Settings > Plugins-də `godot_mcp`-ni söndürüb yandır.
+**ALTERNATIV (işləyir, yoxlanıb 2026-12-01): "shot" rejimi.** `res://autotest.txt` məzmunu `shot:<ssenari>:<act|idle>:<t1,t2,...>` olsa (məs. `shot:1:idle:0.5,4,7,8.4`) oyun həmin qaçış saniyələrində + nəticə ekranında 1280x720 JPG yazır: `trolley-simulator/.godot/mcp-screenshots/shot_NN_tX.jpg` (`shot_99_result.jpg` = nəticə). Sonra `mcp__filesystem__read_media_file` ilə oxunur. Oyun sonda özü çıxır. **Bitdikdən sonra `autotest.txt` yenidən `off` olmalıdır.** Kod: `game.gd` (`_shot_tick`, `_save_shot`).
+- [~] Vizual yoxlama (2026-12-01, "shot" rejimi ilə, ssenari 1 idle): iki bina cərgəsi (bej Haussmann, balkonlar, mansard) yolu çərçivələyir; körpü (beton dayaqlar, şüşə-metal məhəccər, maili pilləkənlər) yolun üstündə düzgün görünür; qol, tramvay, HUD, "VAXT BİTDİ" bannerinin haması yerindədir. Görünən qeydlər: binalar z≈±26-dan sonra kəsilir, arxada yalnız düz torpaq və üfüq var (uzaq fon/Alov Qüllələri lazım); budaq yolun körpü dayağına yaxınlığı yaxından yoxlanmayıb; performans (FPS) ölçülməyib. Qalan: budaq yol/dayaq toqquşması, performans.
 - [ ] Qalan: dayanacaq, skamya, lampa, svetofor, "40" nişanı, zibil qabı, güllük, ağaclar, Alov/TV qüllələri, uzaq fon, dayanacaqda gözləyən insanlar.
 
 ### Mərhələ 4: Mühit (bulvar, binalar, körpü, dayanacaq, lampalar, ağaclar, Alov Qüllələri) — NÖVBƏTİ (Mərhələ 3 tamamlandı; Godot və Blender MCP qoşulması 2026-12-01 təsdiqləndi, plan təqdim edilib istifadəçi təsdiqi gözlənilir)
@@ -252,8 +263,9 @@ Görüntüdə təyin olunmuş qeydlər: "28 Baku" yazısı ön şüşədə (kame
 ### Mərhələ 7: Səs, kamera effektləri, menyu, Settings, optimallaşdırma, export, yekun README/CREDITS — başlamayıb
 
 ## F. Növbəti sessiyada ilk addımlar
-1. Bu bölməni oxu. `get_godot_status` və `get_addon_status` (Blender) ilə MCP-ləri yoxla.
+1. Bu bölməni oxu. Godot-u `game_start`/`editor_get_console` ilə (`AUTH_FAILED` olsa, A bölməsindəki `GODOT_MCP_PROJECT_PATH` qeydinə bax), Blender-i `get_addon_status` ilə yoxla.
    - (KÖHNƏ, 2026-12-01 həll olundu) **Qeyd (2026-11-30):** bu sessiyada Blender MCP qoşulu idi (5.3.0, addon protokol 16 < 17, işləyir), lakin Godot MCP alətləri (`mcp__godot__*`) sessiyada tapılmadı (`tool_search` nəticə vermədi). Mərhələ 4-ə keçməzdən əvvəl Godot redaktorunun açıq olduğunu və MCP serverinin (port 7951) işlədiyini, Claude-un MCP siyahısında `godot` serverinin aktiv olduğunu yoxla.
    - (KÖHNƏ, 2026-12-01 həll olundu) **Qeyd (2026-11-30, sonradan):** Godot logunda `[MCPRegistry] re-registered .../trolley-simulator on port 6550 (deferred)` göründü, yeniə plagin tərəfdə layihə reyestrə yazılıb (port 6550, 7951 yox). Lakin Claude sessiyasında `mcp__godot__*` alətləri hələ də görünmürdü; server tərəfi yenidən başlatılmalı ola bilər.
-2. Mərhələ 4-ə başla: qısa plan təqdim et, təsdiqi al (təsdiq verilibsə birbaşa başla).
+2. Mərhələ 4 davam edir (körpü, binalar, `city.gd` commit olunub, oyunda yoxlanmayıb): körpü və binaları `runtime_screenshot` ilə yaxından vizual yoxla (budaq yol/dayaq toqquşması, FPS), sonra qalan mühit elementlərinə keç.
+   (Köhnə: "Mərhələ 4-ə başla: qısa plan təqdim et, təsdiqi al" — plan təqdim edilib, iş başlayıb.)
 3. Hər iş hissəsindən sonra bu jurnalı yenilə.

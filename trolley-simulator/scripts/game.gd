@@ -44,6 +44,8 @@ var _cz := 0.0
 var _auto := ""
 var _auto_idx := 0
 var _auto_decided := false
+var _shots: Array = []   # "shot" rejimi: ekran görüntüsü alınacaq qaçış saniyələri
+var _shot_idx := 0
 
 
 func _ready() -> void:
@@ -67,6 +69,15 @@ func _ready() -> void:
 			var parts := flag.substr(3).split(":")
 			_auto = parts[0]
 			_auto_idx = int(parts[1]) - 1 if parts.size() > 1 else 0
+			_auto_start.call_deferred()
+		elif flag.begins_with("shot:"):   # "shot:<ssenari>:<act|idle>:<t1,t2,...>" – MCP runtime sessiyası işləməyəndə ekran görüntüsü üçün
+			var sp := flag.substr(5).split(":")
+			_auto_idx = int(sp[0]) - 1
+			_auto = sp[1] if sp.size() > 1 else "idle"
+			if sp.size() > 2:
+				for t in sp[2].split(","):
+					_shots.append(float(t))
+			_shots.sort()
 			_auto_start.call_deferred()
 
 
@@ -222,6 +233,9 @@ func _on_result_ready(msg: String, judges: String, score: String) -> void:
 	if _auto != "":
 		var head: Vector3 = _tram.head()
 		print("[AUTOTEST] tramvay z=%.2f x=%.2f | 5 nəfər: %s | tək adam: %s" % [head.z, head.x, _victim_state(_five), _victim_state([_one])])
+		if not _shots.is_empty():   # "shot" rejimi: nəticə ekranının görüntüsü
+			await get_tree().create_timer(0.8).timeout
+			await _save_shot("99_result")
 		get_tree().quit()
 
 
@@ -231,6 +245,32 @@ func _victim_state(list: Array) -> String:
 		if v != null:
 			out.append("%s(%.1f,%.1f,%.1f)" % [str(v.mode), v.position.x, v.position.y, v.position.z])
 	return ", ".join(out)
+
+
+# ---------- Ekran görüntüsü ("shot" rejimi) ----------
+
+func _shot_tick() -> void:
+	if _shot_idx >= _shots.size() or int(gm.phase) != PH_RUN:
+		return
+	var now: float = gm.run_time()
+	if now >= float(_shots[_shot_idx]):
+		_shot_idx += 1
+		_save_shot("%02d_t%d" % [_shot_idx, int(now)])
+
+
+## Pəncərə görüntüsünü 1280x720 JPG kimi res://.godot/mcp-screenshots/ qovluğuna yazır.
+func _save_shot(tag: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	if img == null:
+		print("[SHOT] görüntü alınmadı: ", tag)
+		return
+	img.resize(1280, 720, Image.INTERPOLATE_BILINEAR)
+	var shots_dir := ProjectSettings.globalize_path("res://.godot/mcp-screenshots")
+	DirAccess.make_dir_recursive_absolute(shots_dir)
+	var file_path := "%s/shot_%s.jpg" % [shots_dir, tag]
+	img.save_jpg(file_path, 0.85)
+	print("[SHOT] ", file_path)
 
 
 # ---------- Hər kadr ----------
@@ -271,6 +311,7 @@ func _process(delta: float) -> void:
 	var mode := 1 if _crash_view else 0
 	_rig.update_cam(delta, mode, fx, fz, left, false, _cx, _cz)
 	_update_hud(phase, fx, fz)
+	_shot_tick()
 
 
 func _update_people(phase: int, tram_z: float) -> void:

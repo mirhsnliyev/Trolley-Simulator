@@ -20,7 +20,7 @@ config/icon="res://icon.svg"
 GameSettings="*res://scripts/settings.gd"
 SFX="*res://scripts/sfx.gd"
 GameManager="*res://scripts/game_manager.gd"
-__MCPRuntimeBridge__="*uid://ds8ontfo3tmq"
+MCPRuntimeServer="*res://addons/godot_mcp_toolkit/runtime/mcp_runtime_server.gd"
 
 [display]
 
@@ -31,7 +31,7 @@ window/stretch/aspect="expand"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg")
+enabled=PackedStringArray("res://addons/godot_mcp_toolkit/plugin.cfg")
 
 [gui]
 
