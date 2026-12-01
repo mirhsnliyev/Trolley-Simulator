@@ -13,6 +13,7 @@ const TrackBuilder := preload("res://scripts/track_builder.gd")
 const TramScript := preload("res://scripts/tram_controller.gd")
 const PersonScript := preload("res://scripts/person.gd")
 const LeverScript := preload("res://scripts/switch_lever.gd")
+const CityScript := preload("res://scripts/city.gd")
 
 const SPEED := 9.0        # GameManager.SPEED ilə eyni olmalıdır
 const START_Z := -60.0    # GameManager.START_Z ilə eyni olmalıdır
@@ -114,15 +115,8 @@ func _build_environment() -> void:
 
 
 func _build_ground() -> void:
-	var g := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(600, 600)
-	g.mesh = pm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("#6a6660")
-	m.roughness = 0.9
-	g.material_override = m
-	_world.add_child(g)
+	# Torpaq, səkilər, binalar və körpü city.gd-dədir
+	_world.add_child(CityScript.new())
 
 
 # ---------- Ssenari dünyası ----------
