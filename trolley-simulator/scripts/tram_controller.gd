@@ -8,6 +8,7 @@ const SECTION_COUNT := 5
 const PITCH := 4.0            # seksiyaların mərkəzləri arası məsafə
 const YELLOW := Color("#F2B705")
 const GRAPHITE := Color("#2b2e33")
+const SIGN_ENERGY := 1.0      # lövhənin emissive enerjisi (3.0 idi: bloom yazını solğun göstərirdi)
 
 var route := PackedVector2Array()
 var length := 0.0
@@ -45,6 +46,7 @@ func _build_model(sec: Node3D, k: int) -> bool:
 		return false
 	sec.add_child(ps.instantiate())
 	if k == 0:   # "28 Baku" yazısı baş seksiyanın lövhəsinin üstündə
+		_dim_sign(sec)
 		var lbl := Label3D.new()
 		lbl.text = "28 Baku"
 		lbl.font_size = 48
@@ -56,6 +58,17 @@ func _build_model(sec: Node3D, k: int) -> bool:
 		lbl.rotation_degrees.x = -34.2
 		sec.add_child(lbl)
 	return true
+
+
+## Baş seksiyanın "tram_sign" materialının emissive enerjisini azaldır (yazı kontrastı üçün).
+func _dim_sign(sec: Node3D) -> void:
+	var mi := sec.find_child("TRAM_head", true, false) as MeshInstance3D
+	if mi == null or mi.mesh == null:
+		return
+	for i in mi.mesh.get_surface_count():
+		var mat := mi.mesh.surface_get_material(i) as StandardMaterial3D
+		if mat != null and mat.resource_name == "tram_sign":
+			mat.emission_energy_multiplier = SIGN_ENERGY
 
 
 func set_route(r: PackedVector2Array) -> void:
