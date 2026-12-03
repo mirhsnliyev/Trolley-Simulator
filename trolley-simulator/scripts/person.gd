@@ -31,6 +31,8 @@ var mode: StringName = &"idle":
 				_play("idle", 1.0)
 			elif v == &"scared":
 				_play("scared", 1.0)
+			elif v == &"walk":
+				_play("walk", 1.0)   # səkidə gedən piyada (yerdəyişməni city.gd edir)
 			elif v == &"ragdoll":
 				_play("scared", 1.6)   # uçarkən qolları çırpılır
 var base_y := 0.0

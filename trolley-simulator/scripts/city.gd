@@ -1,13 +1,20 @@
 extends Node3D
-## Bakı bulvarı mühiti: daş döşəmə, səkilər, bej daş binalar (iki cərgə) və piyada körpüsü.
-## Modellər Blender-dən gəlir (assets/models/bridge.glb, bld_a/b/c.glb); yoxdursa həmin hissə buraxılır.
+## Bakı bulvarı mühiti: daş döşəmə, səkilər, bej daş binalar (iki cərgə), piyada körpüsü,
+## küçə rekvizitləri (lampa, skamya, zibil qabı, svetofor, "40" nişanı, dayanacaq), ağaclar (MultiMesh),
+## uzaq fon (Alov Qüllələri, TV qülləsi) və dəniz.
+## Modellər Blender-dən gəlir (assets/models/*.glb); yoxdursa həmin hissə buraxılır.
 ## Yol x=0-dadır, tramvay +Z-ə gedir. Binalar x=±14 xəttində cərgələnir, fasad yola baxır.
 ##
 ## Koordinat qeydi: Blender-də modellərin ön tərəfi -Y idi, glTF-də +Z olur. Sol cərgə (x<0) +90°,
-## sağ cərgə (x>0) -90° fırlanır ki, fasadlar yola baxsın.
+## sağ cərgə (x>0) -90° fırlanır ki, fasadlar yola baxsın. Rekvizitlər üçün də eyni qayda:
+## modelin "ön"ü +Z-dir; yaw=-90° -> -X-ə baxır, +90° -> +X-ə, 180° -> -Z-ə (tramvayın gəldiyi tərəfə).
 
 const MODEL_DIR := "res://assets/models/"
 const BRIDGE_Z := 16.0           # körpünün z mövqeyi (2 və 4-cü ssenarilərdə tramvay z=12.8-də dayanır)
+## Körpünün Y oxunda miqyası: göyərtənin altı 4.445 m idi, tramvay pantoqrafı 4.43 m (1.5 sm boşluq).
+## 1.09 ilə alt səviyyə ~4.85 m olur (~0.4 m boşluq). Qaldırmaq yox, miqyas: dayaqlar yerdə qalır.
+## Ssenari 2/4 (Mərhələ 6): göyərtə üstü ində ~1.09 x (Blender hündürlüyü); adam bu y-də qoyulmalıdır.
+const BRIDGE_SCALE_Y := 1.09
 const GAP := Vector2(6.0, 26.0)  # körpü pilləkəni üçün binasız z aralığı
 const ROW_X := 14.0              # fasadın x mövqeyi
 const DEPTH := 9.0               # bina dərinliyi (Blender modeli ilə eyni)
@@ -15,8 +22,23 @@ const Z_MIN := -140.0
 const Z_MAX := 190.0
 ## Variantın enliyi (Blender-də: bays * 3.3)
 const LOTS := {"a": 19.8, "b": 13.2, "c": 26.4}
+## Körpü pilləkəni zonası: bu z aralığında lampa/ağac qoyulmur
+const PROP_ZONE := Vector2(-3.0, 30.0)
+## Dayanacaq: sol səkidə (+X), açıq tərəfi yola baxır
+const SHELTER_POS := Vector3(11.8, 0.0, -32.0)
+const FONT_PATH := "res://assets/fonts/font.ttf"
+const PersonScript := preload("res://scripts/person.gd")
+## Svetofor dövrü (san.): qırmızı -> yaşıl -> sarı
+const SIG_RED := 6.0
+const SIG_GREEN := 5.0
+const SIG_AMBER := 1.5
+const WALK_SPEED := 1.3          # piyadanın sürəti (m/s)
 
 var _scenes := {}
+var _walkers: Array = []         # səkidə gednələr: {n, zmin, zmax, dir}
+var _lens_mats := {}             # svetofor linzaları: "red" / "amber" / "green" -> material
+var _sig_t := 0.0
+var _paving_mat: StandardMaterial3D = null
 
 
 func _ready() -> void:
@@ -24,6 +46,11 @@ func _ready() -> void:
 	_build_sidewalks()
 	_build_bridge()
 	_build_buildings()
+	_build_props()
+	_build_people()
+	_build_trees()
+	_build_skyline()
+	_build_far_backdrop()
 
 
 func _load(model_name: String) -> PackedScene:
@@ -44,6 +71,37 @@ func _mat(color: Color, rough: float = 0.9) -> StandardMaterial3D:
 	return m
 
 
+## Modeli verilmiş yerdə yaradır. Model yoxdursa null qaytarır.
+func _spawn(model_name: String, pos: Vector3, yaw_deg: float = 0.0, scl: float = 1.0) -> Node3D:
+	var ps := _load(model_name)
+	if ps == null:
+		return null
+	var n := ps.instantiate() as Node3D
+	n.position = pos
+	n.rotation_degrees.y = yaw_deg
+	n.scale = Vector3.ONE * scl
+	add_child(n)
+	return n
+
+
+## Modelin ilk Mesh resursu (MultiMesh üçün). Müvəqqəti nüsxə silinir, mesh qalır.
+func _mesh_of(model_name: String) -> Mesh:
+	var ps := _load(model_name)
+	if ps == null:
+		return null
+	var inst := ps.instantiate()
+	var found := inst.find_children("*", "MeshInstance3D", true, false)
+	var m: Mesh = null
+	if not found.is_empty():
+		m = (found[0] as MeshInstance3D).mesh
+	inst.free()
+	return m
+
+
+func _in_zone(z: float, pad: float = 0.0) -> bool:
+	return z > PROP_ZONE.x - pad and z < PROP_ZONE.y + pad
+
+
 func _build_ground() -> void:
 	var g := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -61,7 +119,7 @@ func _build_sidewalks() -> void:
 		bm.size = Vector3(ROW_X - 8.0, 0.16, Z_MAX - Z_MIN)
 		sw.mesh = bm
 		sw.position = Vector3(side * (8.0 + bm.size.x / 2.0), 0.08, (Z_MAX + Z_MIN) / 2.0)
-		sw.material_override = _mat(Color("#9a9184"))
+		sw.material_override = _paving(Color("#9a9184"))
 		add_child(sw)
 		var curb := MeshInstance3D.new()
 		var cm := BoxMesh.new()
@@ -78,6 +136,7 @@ func _build_bridge() -> void:
 		return
 	var b := ps.instantiate() as Node3D
 	b.position = Vector3(0.0, 0.0, BRIDGE_Z)
+	b.scale = Vector3(1.0, BRIDGE_SCALE_Y, 1.0)
 	add_child(b)
 
 
@@ -101,3 +160,245 @@ func _build_buildings() -> void:
 				bld.rotation_degrees.y = 90.0 if side < 0.0 else -90.0
 				add_child(bld)
 			z += w + 0.4
+
+
+## Lampaların z mövqeləri: sol cərgə -112 + 32k, sağ cərgə -96 + 32k; körpü zonası buraxılır.
+func _lamp_zs(side: float) -> Array:
+	var out: Array = []
+	var z0 := -112.0 if side < 0.0 else -96.0
+	for k in 10:
+		var z := z0 + 32.0 * float(k)
+		if z > 180.0 or _in_zone(z, 3.0):
+			continue
+		out.append(z)
+	return out
+
+
+## Küçə rekvizitləri. Səki x=8..14; lampalar bordyura yaxın (x=±8.9), skamya/qab x≈±9.5.
+func _build_props() -> void:
+	var high: bool = get_node("/root/GameSettings").is_high()
+	# Küçə lampaları (z mövqeləri _lamp_zs-də): sol və sağ cərgə növbələşir
+	for side in [-1.0, 1.0]:
+		for z in _lamp_zs(side):
+			var lamp := _spawn("prop_lamp", Vector3(side * 8.9, 0.0, z))
+			if lamp != null and high:
+				# İsti işıq (fənərlərin emissive-i modeldədir); LOW rejimində işıq yoxdur
+				var light := OmniLight3D.new()
+				light.position = Vector3(0.0, 4.45, 0.0)
+				light.light_color = Color(1.0, 0.72, 0.4)
+				light.light_energy = 2.0
+				light.omni_range = 14.0
+				lamp.add_child(light)
+	# Skamya + zibil qabı: üzləri yola baxır (+X səki -> yaw -90, -X səki -> yaw +90)
+	for item in [[1.0, -60.0], [1.0, 72.0], [-1.0, -84.0], [-1.0, 96.0]]:
+		var s: float = item[0]
+		var bz: float = item[1]
+		_spawn("prop_bench", Vector3(s * 9.7, 0.0, bz), -90.0 * s)
+		_spawn("prop_bin", Vector3(s * 9.2, 0.0, bz + 1.5))
+	# Svetoforlar körpünün başlanğıcında (z=2), üzü tramvayın gəldiyi tərəfə (-Z)
+	for s in [-1.0, 1.0]:
+		var tl := _spawn("prop_traffic_light", Vector3(s * 8.6, 0.0, 2.0), 180.0)
+		if tl != null:
+			_setup_signal(tl)
+	# "40" nişanı hər iki səkidə
+	for s in [-1.0, 1.0]:
+		_spawn("prop_sign40", Vector3(s * 8.6, 0.0, -46.0), 180.0)
+	# Dayanacaq + reklam yazısı (Blender şriftində "ə" yoxdur, ona görə Label3D)
+	var shelter := _spawn("prop_shelter", SHELTER_POS, -90.0)
+	if shelter != null:
+		var lab := Label3D.new()
+		lab.text = "Bakı –\nDaha yaşıl\nşəhər"
+		lab.font = load(FONT_PATH) as Font
+		lab.font_size = 48
+		lab.pixel_size = 0.004
+		lab.outline_size = 0
+		lab.modulate = Color.WHITE
+		# Reklam qutusunun üzü: lokal (x=+2.085, y=1.30, z=0), normal +X
+		lab.position = Vector3(2.085, 1.30, 0.0)
+		lab.rotation_degrees.y = 90.0
+		shelter.add_child(lab)
+		# Reklam panelinin emissive-i Blender-də çox güclüdür (yazı oxunmur): bu nüsxədə azaldılır
+		for mi in shelter.find_children("*", "MeshInstance3D", true, false):
+			var inst := mi as MeshInstance3D
+			if inst.mesh == null:
+				continue
+			for k in inst.mesh.get_surface_count():
+				var base := inst.mesh.surface_get_material(k) as StandardMaterial3D
+				if base != null and base.resource_name == "prop_ad_green":
+					var ad := base.duplicate() as StandardMaterial3D
+					ad.albedo_color = Color(0.08, 0.42, 0.2)
+					ad.emission_energy_multiplier = 0.12
+					inst.set_surface_override_material(k, ad)
+
+
+## Ağaclar səkilərdə x=±11: 3 variant, hər variant üçün bir MultiMeshInstance3D. LOW rejimində iki dəfə seyrək.
+func _build_trees() -> void:
+	var high: bool = get_node("/root/GameSettings").is_high()
+	var meshes: Array = [_mesh_of("tree_a"), _mesh_of("tree_b"), _mesh_of("tree_c")]
+	var xforms: Array = [[], [], []]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var step := 16.0 if high else 32.0
+	for side in [-1.0, 1.0]:
+		var lamps := _lamp_zs(side)
+		var z := -124.0 + (0.0 if side < 0.0 else 8.0)
+		while z < 184.0:
+			var tz := z + rng.randf_range(-1.5, 1.5)
+			z += step
+			if _in_zone(tz, 4.0):
+				continue
+			var near_lamp := false
+			for lz in lamps:
+				if absf(tz - lz) < 5.5:
+					near_lamp = true
+			if near_lamp:
+				continue   # fənər ağac çətirinin içində qalmasın
+			if side > 0.0 and absf(tz - SHELTER_POS.z) < 6.0:
+				continue   # dayanacağın yanı
+			var r := rng.randf()
+			var v := 0 if r < 0.4 else (1 if r < 0.75 else 2)
+			if meshes[v] == null:
+				continue
+			var sc := rng.randf_range(0.85, 1.1) if v == 0 else rng.randf_range(0.9, 1.25)
+			var rot_basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc, sc))
+			xforms[v].append(Transform3D(rot_basis, Vector3(side * 11.0, 0.0, tz)))
+	for v in 3:
+		var xs: Array = xforms[v]
+		if xs.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = meshes[v]
+		mm.instance_count = xs.size()
+		for i in xs.size():
+			mm.set_instance_transform(i, xs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		add_child(mmi)
+
+
+## Uzaq fon: Alov Qüllələri və TV qülləsi (real miqyas, yüzlərlə metr aralıda, kölgəsiz).
+func _build_skyline() -> void:
+	var items := [["skyline_flame", Vector3(-95.0, 0.0, 760.0)], ["skyline_tv", Vector3(150.0, 0.0, 920.0)]]
+	for it in items:
+		var n := _spawn(it[0], it[1])
+		if n == null:
+			continue
+		for mi in n.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Şəhər torpağından o yana quru zolaq (qüllələr üçün) və dəniz (üfüq xətti).
+func _build_far_backdrop() -> void:
+	var land := MeshInstance3D.new()
+	var lm := PlaneMesh.new()
+	lm.size = Vector2(3000.0, 900.0)
+	land.mesh = lm
+	land.position = Vector3(0.0, 0.0, 800.0)   # z=350..1250 (şəhər torpağı z=350-də bitir)
+	land.material_override = _mat(Color("#6a6660"))
+	add_child(land)
+	var sea := MeshInstance3D.new()
+	var sm := PlaneMesh.new()
+	sm.size = Vector2(12000.0, 6000.0)
+	sea.mesh = sm
+	sea.position = Vector3(0.0, -0.6, 4250.0)   # z=1250..7250
+	sea.material_override = _mat(Color("#2d4a5c"), 0.2)
+	add_child(sea)
+
+
+## Dayanacaqda gözləyənlər (açıq tərəf yola, -X-ə baxır) və səkilərdə gedən piyadalar.
+## Piyadalar z oxu boyunca irəli-geri gedir, ucda dönür; dayanacaq və körpü zonasından kənardadırlar.
+func _build_people() -> void:
+	var high: bool = get_node("/root/GameSettings").is_high()
+	var waiting := [[6, Vector3(11.5, 0.0, -33.4)], [7, Vector3(11.1, 0.0, -31.9)], [2, Vector3(10.6, 0.0, -30.6)]]
+	for i in waiting.size():
+		if i == 2 and not high:
+			continue
+		var w = PersonScript.new()
+		w.setup_variant(waiting[i][0])
+		w.position = waiting[i][1]
+		w.rotation_degrees.y = 90.0   # model -Z-yə baxır; +90° -> -X (yol)
+		add_child(w)
+	# [variant, x, z_min, z_max, başlanğıc z, istiqamət (+1: +Z, -1: -Z)]
+	var walkers := [[3, 12.6, -105.0, -45.0, -80.0, 1.0], [4, -12.6, 45.0, 140.0, 120.0, -1.0], [7, -12.4, -110.0, -12.0, -60.0, 1.0]]
+	for it in walkers:
+		var p = PersonScript.new()
+		p.setup_variant(it[0])
+		p.position = Vector3(it[1], 0.0, it[4])
+		var dir: float = it[5]
+		p.rotation_degrees.y = 180.0 if dir > 0.0 else 0.0
+		add_child(p)
+		p.mode = &"walk"
+		_walkers.append({"n": p, "zmin": it[2], "zmax": it[3], "dir": dir})
+
+
+## Svetofor linzaları: hər material bir dəfə dublikat edilir və bütün svetoforlar paylaşır (eyni dövr).
+func _setup_signal(tl: Node) -> void:
+	for mi in tl.find_children("*", "MeshInstance3D", true, false):
+		var inst := mi as MeshInstance3D
+		if inst.mesh == null:
+			continue
+		for s in inst.mesh.get_surface_count():
+			var base := inst.mesh.surface_get_material(s) as StandardMaterial3D
+			if base == null or not base.resource_name.begins_with("prop_lens_"):
+				continue
+			var key := base.resource_name.trim_prefix("prop_lens_")
+			if not _lens_mats.has(key):
+				var m := base.duplicate() as StandardMaterial3D
+				m.emission_enabled = true
+				_lens_mats[key] = m
+			inst.set_surface_override_material(s, _lens_mats[key])
+
+
+func _process(delta: float) -> void:
+	for w in _walkers:
+		var n: Node3D = w["n"]
+		var d: float = w["dir"]
+		n.position.z += d * WALK_SPEED * delta
+		if (d > 0.0 and n.position.z > w["zmax"]) or (d < 0.0 and n.position.z < w["zmin"]):
+			d = -d
+			w["dir"] = d
+			n.rotation_degrees.y = 180.0 if d > 0.0 else 0.0
+	if _lens_mats.is_empty():
+		return
+	_sig_t = fmod(_sig_t + delta, SIG_RED + SIG_GREEN + SIG_AMBER)
+	var on := "red"
+	if _sig_t >= SIG_RED + SIG_GREEN:
+		on = "amber"
+	elif _sig_t >= SIG_RED:
+		on = "green"
+	for key in _lens_mats:
+		(_lens_mats[key] as StandardMaterial3D).emission_energy_multiplier = 3.0 if key == on else 0.0
+
+
+## Səki üçün prosedural daş plita teksturası: 4x4 plita (hər biri azca fərqli ton), tünd tikiş.
+## Dünya koordinatlarında üçbucaqlı (triplanar) tətbiq olunur: 2.4 m-də bir təkrar, plita ~0.6 m.
+func _paving(base: Color) -> StandardMaterial3D:
+	if _paving_mat != null:
+		return _paving_mat
+	var n := 128
+	var cell := 32
+	var img := Image.create(n, n, true, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for cy in 4:
+		for cx in 4:
+			var slab := base.lightened(rng.randf_range(0.0, 0.08)) if rng.randf() < 0.5 else base.darkened(rng.randf_range(0.0, 0.1))
+			for y in cell:
+				for x in cell:
+					var c := slab
+					if x < 2 or y < 2:
+						c = base.darkened(0.45)   # tikiş
+					else:
+						c = slab.darkened(rng.randf_range(0.0, 0.03))
+					img.set_pixel(cx * cell + x, cy * cell + y, c)
+	img.generate_mipmaps()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.roughness = 0.9
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * (1.0 / 2.4)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_paving_mat = m
+	return m

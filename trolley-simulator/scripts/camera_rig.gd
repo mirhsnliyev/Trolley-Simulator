@@ -4,9 +4,16 @@ extends Node3D
 
 @onready var cam: Camera3D = $Camera3D
 
+## Körpünün ölçüləri (runtime AABB, 2026-12-03: x ±18.9, z 14.375..17.625, ən yüksək nöqtə y=7.0).
+## city.gd BRIDGE_Z=16 və BRIDGE_SCALE_Y=1.09 dəyişərsə bunlar da yenilənməlidir.
+const BRIDGE_ZONE := Vector2(14.375, 17.625)
+const BRIDGE_HALF_X := 18.9
+const CRASH_CAM_H := 7.4   # körpünün üstündən keçid (ən yüksək nöqtə 7.0 + 0.4): kamera yolu məhəccər/dayaq başına dəyməsin
+
 var shake := 0.0
 var _look := Vector3(0, 1, 0)
 var _inited := false
+var _prev_mode := 0
 
 
 ## mode: 0 = adi izləmə, 1 = qəza kamerası. left: yolun sonuna qalan məsafə (99 = bilinmir).
@@ -16,12 +23,20 @@ func update_cam(dt: float, mode: int, fx: float, fz: float, left: float, snap: b
 	var tgt := Vector3(fx + 1.5, 7.5, fz - 20.0)
 	var look_pt := Vector3(fx * 0.5, 1.5, fz + 28.0)
 	if mode == 1:
-		tgt = Vector3(cx + 10.0, 6.0, cz - 11.0)
+		tgt = Vector3(cx + 10.0, CRASH_CAM_H, cz - 11.0)
 		look_pt = Vector3(cx - 0.5, 1.2, cz + 4.0)
+		# Kamera körpünün z zolağında (məhəccər, dayaq kadrın kənarını tutur) qalmasın: qəza yerinə doğru körpünün arxasına çəkilir
+		var zhi := BRIDGE_ZONE.y + 1.5
+		if tgt.z > BRIDGE_ZONE.x - 2.0 and tgt.z < zhi and absf(tgt.x) < BRIDGE_HALF_X + 1.0 and cz - zhi >= 5.0:
+			tgt.z = zhi
 	var k := 1.0
-	if not (snap or not _inited):
+	# Qəza kamerasına keçid kəsmə (cut) ilə olur: yavaş sürüşmə körpünün üstündən keçib məhəccəri kadrın yarısına çəkirdi.
+	# Keçid HUD flaşı və titrəmə ilə üst-üstə düşür.
+	var cut := snap or (mode == 1 and _prev_mode != 1)
+	if not (cut or not _inited):
 		k = minf(1.0, dt * 3.0)
 	_inited = true
+	_prev_mode = mode
 	cam.global_position = cam.global_position.lerp(tgt, k)
 	_look = _look.lerp(look_pt, k)
 	if cam.global_position.distance_to(_look) > 0.01:
@@ -31,7 +46,7 @@ func update_cam(dt: float, mode: int, fx: float, fz: float, left: float, snap: b
 		tf = 62.0 - 12.0 * clampf((45.0 - left) / 45.0, 0.0, 1.0)   # tramvay yaxınlaşdıqca kamera yaxınlaşır
 	elif mode == 1:
 		tf = 50.0
-	cam.fov = tf if snap else lerpf(cam.fov, tf, minf(1.0, dt * 2.5))
+	cam.fov = tf if cut else lerpf(cam.fov, tf, minf(1.0, dt * 2.5))
 	shake = maxf(0.0, shake - dt * 1.8)
 	if shake > 0.0:
 		cam.global_position += Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * shake * 0.5
