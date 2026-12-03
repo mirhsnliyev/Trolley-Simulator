@@ -51,7 +51,8 @@ func _build_model(sec: Node3D, k: int) -> bool:
 		lbl.pixel_size = 0.0045
 		lbl.modulate = Color("#2a1500")
 		lbl.outline_size = 0
-		lbl.position = Vector3(0, 2.86, 1.05)
+		# Lövhə mesh-inin 4 sm qarşısında (normal boyu), yoxsa yazı lövhənin içində gizlənir (depth test)
+		lbl.position = Vector3(0, 2.882, 1.083)
 		lbl.rotation_degrees.x = -34.2
 		sec.add_child(lbl)
 	return true

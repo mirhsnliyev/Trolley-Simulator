@@ -33,6 +33,9 @@ const SIG_RED := 6.0
 const SIG_GREEN := 5.0
 const SIG_AMBER := 1.5
 const WALK_SPEED := 1.3          # piyadanın sürəti (m/s)
+## Svetofor linzası: aktiv fazada emissive enerjisi, sönük fazada albedo çarpanı (gündüz işığında seçilsin deyə)
+const LENS_ON_ENERGY := 9.0
+const LENS_OFF_DIM := 0.25
 
 var _scenes := {}
 var _walkers: Array = []         # səkidə gednələr: {n, zmin, zmax, dir}
@@ -346,6 +349,7 @@ func _setup_signal(tl: Node) -> void:
 			if not _lens_mats.has(key):
 				var m := base.duplicate() as StandardMaterial3D
 				m.emission_enabled = true
+				m.set_meta("lit_albedo", m.albedo_color)   # aktiv fazanın albedo-su; sönük fazada tündləşdirilir
 				_lens_mats[key] = m
 			inst.set_surface_override_material(s, _lens_mats[key])
 
@@ -368,7 +372,14 @@ func _process(delta: float) -> void:
 	elif _sig_t >= SIG_RED:
 		on = "green"
 	for key in _lens_mats:
-		(_lens_mats[key] as StandardMaterial3D).emission_energy_multiplier = 3.0 if key == on else 0.0
+		var lm := _lens_mats[key] as StandardMaterial3D
+		var lit: Color = lm.get_meta("lit_albedo")
+		if key == on:
+			lm.emission_energy_multiplier = LENS_ON_ENERGY
+			lm.albedo_color = lit
+		else:
+			lm.emission_energy_multiplier = 0.0
+			lm.albedo_color = Color(lit.r * LENS_OFF_DIM, lit.g * LENS_OFF_DIM, lit.b * LENS_OFF_DIM, lit.a)
 
 
 ## Səki üçün prosedural daş plita teksturası: 4x4 plita (hər biri azca fərqli ton), tünd tikiş.
