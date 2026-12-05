@@ -80,10 +80,16 @@ func play(ev: String, vol: float = 1.0, pitch: float = 1.0, delay: float = 0.0, 
 	p.finished.connect(p.queue_free)
 	p.play()
 	if maxlen > 0.0:
-		get_tree().create_timer(maxlen).timeout.connect(func():
-			if is_instance_valid(p):
-				p.stop()
-				p.queue_free())
+		# Lambda yox: p əvvəlcədən azad olunarsa (səs bitdi / stop_all) lambda tutumu "was freed" xətası verirdi.
+		get_tree().create_timer(maxlen).timeout.connect(_cut_player.bind(p.get_instance_id()))
+
+
+## maxlen vaxtı bitəndə səsi kəsir. Oyunçu artıq azad olunubsa heç nə etmir (instance id ilə yoxlanır).
+func _cut_player(id: int) -> void:
+	var p := instance_from_id(id) as AudioStreamPlayer
+	if p != null and is_instance_valid(p):
+		p.stop()
+		p.queue_free()
 
 
 ## Fasiləsiz təkrarlanan səs (məs. roll).
