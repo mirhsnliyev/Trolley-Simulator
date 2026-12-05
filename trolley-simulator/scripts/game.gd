@@ -94,34 +94,94 @@ func _auto_start() -> void:
 # ---------- Mühit ----------
 
 func _build_environment() -> void:
-	var sunset: bool = int(get_node("/root/GameSettings").mood) == 1
-	var horizon := Color("#f0a46c") if sunset else Color("#bcd4ec")
+	# Mərhələ 5: gün batımı işıqlandırması. HIGH: SDFGI + SSAO + SSR + həcmli duman + yumşaq kölgə.
+	# LOW: yalnız səmadan ambient, adi duman, glow və ACES (zəif kompüter üçün).
+	var gs = get_node("/root/GameSettings")
+	var sunset: bool = int(gs.mood) == 1
+	var high: bool = gs.is_high()
+
+	# --- Səma: üfüqdə isti narıncı, yuxarıda soyuq mavi ---
+	var horizon := Color("#f6a35e") if sunset else Color("#bcd4ec")
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#4f6ea3") if sunset else Color("#5f95d6")
+	sky_mat.sky_top_color = Color("#34508a") if sunset else Color("#5f95d6")
 	sky_mat.sky_horizon_color = horizon
-	sky_mat.ground_horizon_color = Color("#b38a7c") if sunset else Color("#9fb4c4")
+	sky_mat.ground_horizon_color = Color("#c08a6c") if sunset else Color("#9fb4c4")
 	sky_mat.ground_bottom_color = Color("#3a3a40")
+	sky_mat.sun_angle_max = 40.0 if sunset else 30.0   # günəşin ətrafındakı parıltı daha geniş
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
+
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.8
+	env.ambient_light_energy = 0.8 if high else 1.0   # LOW-da qlobal işıq olmadığı üçün bir az güclü
+
+	# --- Ton xəritəsi, glow, rəng düzəlişi ---
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
+	env.glow_intensity = 0.5
+	env.glow_strength = 0.9
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.0   # yalnız emissive/parlaq nöqtələr parıldasın
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.08
+
+	# --- Adi duman (hər iki rejimdə): uzaq fonu səmaya qovuşdurur, günəş tərəfində isti dumanlıq ---
 	env.fog_enabled = true
 	env.fog_light_color = horizon
-	env.fog_density = 0.0012
+	env.fog_density = 0.0009
+	env.fog_sun_scatter = 0.2 if sunset else 0.0
+	env.fog_aerial_perspective = 0.3
+
+	if high:
+		# Qlobal işıq: SDFGI böyük bulvar üçün 4 kaskad, 0.5 m minimal xana (yaxın ~64 m, ümumi ~500 m)
+		env.sdfgi_enabled = true
+		env.sdfgi_use_occlusion = true
+		env.sdfgi_read_sky_light = true
+		env.sdfgi_cascades = 4
+		env.sdfgi_min_cell_size = 0.5
+		env.sdfgi_bounce_feedback = 0.4
+		env.sdfgi_energy = 1.0
+		# Küncləri və qovşaqları qaraldır
+		env.ssao_enabled = true
+		env.ssao_radius = 1.5
+		env.ssao_intensity = 2.0
+		env.ssao_power = 1.5
+		env.ssao_detail = 0.5
+		env.ssao_light_affect = 0.2
+		# Yaş döşəmədə əks (yalnız aşağı roughness-li səthlərdə görünür, bax: city.gd)
+		env.ssr_enabled = true
+		env.ssr_max_steps = 64
+		env.ssr_fade_in = 0.15
+		env.ssr_fade_out = 2.0
+		env.ssr_depth_tolerance = 0.2
+		# Yüngül həcmli duman: günəş şüaları (kölgə açıqdır)
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.004
+		env.volumetric_fog_albedo = Color(1.0, 0.86, 0.7) if sunset else Color(1.0, 1.0, 1.0)
+		env.volumetric_fog_anisotropy = 0.6   # günəşə doğru səpələnmə
+		env.volumetric_fog_length = 120.0
+		env.volumetric_fog_sky_affect = 0.3   # səmanı ağartmasın
+		env.volumetric_fog_gi_inject = 1.0
+
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_world.add_child(we)
+
+	# --- Günəş: alçaq, isti; yolun oxu boyunca qabaqdan (üfüqə 16 °, oxdan 12 ° sola) ---
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color(1.0, 0.72, 0.48) if sunset else Color(1.0, 0.97, 0.9)
-	sun.light_energy = 1.4
-	sun.rotation_degrees = Vector3(-22.0 if sunset else -50.0, 140.0, 0.0)
-	sun.shadow_enabled = get_node("/root/GameSettings").is_high()
-	sun.directional_shadow_max_distance = 140.0
+	sun.light_color = Color(1.0, 0.68, 0.42) if sunset else Color(1.0, 0.97, 0.9)
+	sun.light_energy = 1.7 if sunset else 1.4
+	sun.rotation_degrees = Vector3(-16.0 if sunset else -50.0, 12.0 if sunset else 140.0, 0.0)
+	sun.shadow_enabled = high
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 160.0
+	sun.directional_shadow_blend_splits = true
+	if high:
+		sun.light_angular_distance = 0.5   # yumşaq kölgə kənarları
 	_world.add_child(sun)
 
 
