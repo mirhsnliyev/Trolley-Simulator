@@ -14,6 +14,7 @@ const TramScript := preload("res://scripts/tram_controller.gd")
 const PersonScript := preload("res://scripts/person.gd")
 const LeverScript := preload("res://scripts/switch_lever.gd")
 const CityScript := preload("res://scripts/city.gd")
+const PushScript := preload("res://scripts/push_sequence.gd")
 
 const SPEED := 9.0        # GameManager.SPEED ilə eyni olmalıdır
 const START_Z := -60.0    # GameManager.START_Z ilə eyni olmalıdır
@@ -33,6 +34,8 @@ var _tram
 var _lever
 var _five: Array = []
 var _one = null
+var _pusher = null   # körpüdə itələyən adam (ssenari 2, 4)
+var _push = null     # aktiv itələmə ardıcıllığı (push_sequence.gd)
 var _route_idle := PackedVector2Array()
 var _route_act := PackedVector2Array()
 var _end_t := 0.0
@@ -203,6 +206,8 @@ func _build_scenario() -> void:
 		c.queue_free()
 	_five.clear()
 	_one = null
+	_pusher = null
+	_push = null
 	_lever = null
 	var s = gm.scenario()
 	_route_idle = PathUtil.route(s, false, START_Z)
@@ -238,6 +243,16 @@ func _build_scenario() -> void:
 		_one.setup_heavy()
 		_one.position = Vector3(5.0 * PathUtil.RIGHT, 0.0, 18.0)
 		_scn_root.add_child(_one)
+	if s.uses_bridge:   # körpüdə iri adam və itələyən adam (başlanğıcda sakit dayanırlar)
+		_one = PersonScript.new()
+		_one.setup_heavy()
+		_one.position = PushScript.P(PushScript.MAN_X0, PushScript.DECK_Y, PushScript.MAN_Z0)
+		_one.mode = &"calm"
+		_scn_root.add_child(_one)
+		_pusher = _make_person(2)
+		_pusher.position = PushScript.P(PushScript.MAN_X0 + 0.8, PushScript.DECK_Y, PushScript.MAN_Z0 + 1.6)
+		_pusher.mode = &"calm"
+		_scn_root.add_child(_pusher)
 	if s.uses_lever:
 		_lever = LeverScript.new()
 		_lever.position = Vector3(-3.4, 0.0, -9.0)   # yolun sağ tərəfi (kameraya görə)
@@ -282,6 +297,9 @@ func _on_decided(rt: float) -> void:
 		_lever.pull()
 		sfx.play("lever", 0.8, 1.0, 0.0, 1.0)
 	_tram.set_route(_route_act)   # s saxlanılır: tramvay yolun ayrıldığı nöqtədən budaq yola keçir
+	if s.uses_bridge and _pusher != null and _one != null:
+		_push = PushScript.new()
+		_push.start(_pusher, _one, (_tram.length - _tram.s) / SPEED, sfx)
 	print("[GAME] qərar: müdaxilə, rt=%.2f s" % rt)
 
 
@@ -375,6 +393,8 @@ func _process(delta: float) -> void:
 			fz = h2.z
 		_tram.apply_pose(_clk, running)
 		_update_people(phase, fz)
+		if _push != null:
+			_push.update(delta)
 	var mode := 1 if _crash_view else 0
 	_rig.update_cam(delta, mode, fx, fz, left, false, _cx, _cz)
 	_update_hud(phase, fx, fz)
@@ -387,7 +407,7 @@ func _update_people(phase: int, tram_z: float) -> void:
 			continue
 		var near: bool = phase == PH_RUN and not gm.crashed and p.position.z - tram_z > 0.0 and p.position.z - tram_z < 42.0
 		p.mode = &"scared" if near else &"idle"
-	if _one != null and _one.mode != &"ragdoll":
+	if _one != null and _one.mode != &"ragdoll" and not gm.scenario().uses_bridge:
 		var near1: bool = phase == PH_RUN and not gm.crashed and _one.position.z - tram_z > 0.0 and _one.position.z - tram_z < 42.0
 		_one.mode = &"scared" if near1 else &"idle"
 

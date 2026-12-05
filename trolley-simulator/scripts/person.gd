@@ -37,8 +37,17 @@ var mode: StringName = &"idle":
 				_play("scared", 1.0)
 			elif v == &"walk":
 				_play("walk", 1.0)   # səkidə gedən piyada (yerdəyişməni city.gd edir)
+			elif v == &"calm":
+				_play("idle", 1.0)   # körpüdə sakit dayanan adam
+			elif v == &"flail":
+				_play("scared", 1.8)   # düşərkən qollarını çırprı
+			elif v == &"limp":
+				_freeze()   # yerə dəyib, hərəkətsiz
 			elif v == &"ragdoll":
-				_play("scared", 1.6)   # uçarkən qolları çırpılır
+				if is_down:
+					_freeze()   # artıq yerdə uzanan adam: poza dəyişmir
+				else:
+					_play("scared", 1.6)   # uçarkən qolları çırpılır
 var base_y := 0.0
 var ph := 0.0
 var is_down := false
@@ -60,6 +69,8 @@ var _anim_names := {}
 var _arms: Array[Node3D] = []
 var _signs: Array[float] = []
 var _frozen := false
+var _skel: Skeleton3D = null
+var _arm_bones: Array[int] = []
 
 
 ## variant: VARIANTS indeksi. Hər dəfə eyni indeks eyni görünüşü verir.
@@ -151,6 +162,16 @@ func _play(base: String, speed: float) -> void:
 
 ## Tramvay toqquşması: uçuş sürəti və fırlanma təyin edir (prototipdəki crash() hissəsi).
 func hit(fwd: Vector3, tx: float, tz: float) -> void:
+	if is_down:   # artıq yerdə uzanan adam yalnız irəli sürüşür (prototip: is_down budagı)
+		var sp0 := randf_range(2.0, 3.0)
+		vx = fwd.x * sp0
+		vy = 1.2
+		vz = fwd.z * sp0
+		spin_to = NAN   # fırlanma yoxdur, yatdığı poza saxlanılır
+		fly = true
+		fly_age = 0.0
+		mode = &"ragdoll"
+		return
 	var along := (position.x - tx) * fwd.x + (position.z - tz) * fwd.z
 	var st := maxf(0.4, 1.0 - along / 10.0)   # tramvaya nə qədər yaxındırsa, o qədər güclü atılır
 	var sp := randf_range(8.0, 12.0) * st
@@ -174,6 +195,40 @@ func _process(delta: float) -> void:
 		_greybox_idle_scared()
 
 
+## Animasiyanı dondurur (yerdə hərəkətsiz uzanma).
+func _freeze() -> void:
+	if _anim != null:
+		_anim.pause()
+	_frozen = true
+
+
+## Pusher üçün: animasiyanı dayandırır, skeleti istirahət pozasına (qollar aşağı) qaytarır.
+## Animasiyalar bütün insanlar arasında paylaşıldığından onlara toxunulmur; sonra set_arms_raise() ilə sümüklər əl ilə idarə olunur.
+func take_manual_pose() -> void:
+	if _anim != null:
+		_anim.stop()
+	if _skel == null and _model != null:
+		_skel = _model.find_child("Skeleton3D", true, false) as Skeleton3D
+		if _skel != null:
+			for nm in ["upper_arm_L", "upper_arm_R"]:
+				var bi := _skel.find_bone(nm)
+				if bi >= 0:
+					_arm_bones.append(bi)
+	if _skel != null:
+		_skel.reset_bone_poses()
+	_frozen = true
+
+
+## Qolları irəli qaldırır (0 = aşağı, 90 = üfüqi irəli). take_manual_pose()-dan sonra çağırılır.
+## Rig: istirahət pozasında sümük yerli +Y aşağı baxır (180° X ətrafında); irəli = 180° - bucaq.
+func set_arms_raise(deg: float) -> void:
+	if _skel == null:
+		return
+	var q := Quaternion(Vector3.RIGHT, deg_to_rad(180.0 - deg))
+	for bi in _arm_bones:
+		_skel.set_bone_pose_rotation(bi, q)
+
+
 func _ragdoll(dt: float) -> void:
 	if not fly:
 		return
@@ -181,8 +236,9 @@ func _ragdoll(dt: float) -> void:
 	position += Vector3(vx, vy, vz) * dt
 	fly_age += dt
 	var u := minf(1.0, fly_age / maxf(0.2, fly_T))
-	rotation_degrees.x = spin_to * (u * u * (3.0 - 2.0 * u))
-	rotation_degrees.z += (rz_t - rotation_degrees.z) * minf(1.0, 6.0 * dt)
+	if not is_nan(spin_to):
+		rotation_degrees.x = spin_to * (u * u * (3.0 - 2.0 * u))
+		rotation_degrees.z += (rz_t - rotation_degrees.z) * minf(1.0, 6.0 * dt)
 	if _anim == null:
 		for i in _arms.size():
 			_arms[i].rotation_degrees.z = _signs[i] * (50.0 + 55.0 * sin(fly_age * 20.0 + _signs[i]) * exp(-fly_age * 2.2))
