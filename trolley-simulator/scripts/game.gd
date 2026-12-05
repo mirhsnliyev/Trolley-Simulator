@@ -207,7 +207,8 @@ func _build_scenario() -> void:
 	var s = gm.scenario()
 	_route_idle = PathUtil.route(s, false, START_Z)
 	_route_act = PathUtil.route(s, true, START_Z)
-	_scn_root.add_child(TrackBuilder.build_track(PathUtil.visual_route(s, false, START_Z)))
+	var main_vis: PackedVector2Array = PathUtil.visual_route(s, false, START_Z)
+	_scn_root.add_child(TrackBuilder.build_track(main_vis))
 	var rt := int(s.route_act)
 	if rt == 1 or rt == 2:   # budaq / dövrə yolu: yalnız ayrılma nöqtəsindən sonrakı hissə çəkilir
 		var br := PackedVector2Array()
@@ -215,6 +216,7 @@ func _build_scenario() -> void:
 			if p.y >= -4.001:
 				br.append(p)
 		_scn_root.add_child(TrackBuilder.build_track(br, 0.005))
+		_scn_root.add_child(TrackBuilder.junction(main_vis, br, 0.005))   # strelka dilləri, çubuq, frog
 
 	_tram = TramScript.new()
 	_scn_root.add_child(_tram)
