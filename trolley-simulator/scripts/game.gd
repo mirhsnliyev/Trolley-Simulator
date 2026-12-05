@@ -245,7 +245,8 @@ func _build_scenario() -> void:
 		_scn_root.add_child(_one)
 	if s.uses_bridge:   # körpüdə iri adam və itələyən adam (başlanğıcda sakit dayanırlar)
 		_one = PersonScript.new()
-		_one.setup_heavy()
+		# Ssenari 4: günahkar adam tünd paltarda və kepkadadır (qalan ssenarilərdə mavi gödəkçə)
+		_one.setup_heavy({"cloth": Color("#1d1d22"), "pants": Color("#151518"), "hair": "cap"} if s.guilty else {})
 		_one.position = PushScript.P(PushScript.MAN_X0, PushScript.DECK_Y, PushScript.MAN_Z0)
 		_one.mode = &"calm"
 		_scn_root.add_child(_one)
