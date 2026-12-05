@@ -388,6 +388,11 @@ Prototip faylı filesystem ilə sətir aralığı oxunmur; funksiya sətirləri 
   - 6.3: `scenario_4.tres` `stop_z_act` 12.8 -> 10.9 (ssenari 2 ilə eyni səbəb); `game_manager.gd` `IMPLEMENTED_IDS := [1, 2, 3, 4]`; `game.gd` `_build_scenario`: `s.guilty` olanda iri adam `setup_heavy({cloth #1d1d22, pants #151518, hair "cap"})` (tünd paltar + kepka). Yoxlama `shot:4:act:6.2,7.6`: rt=4.67, toqquşma z=10.90, "5 nəfər xilas oldu, 1 nəfər həlak oldu", Utilitar 1/1, Deontoloji 0/1, xəta yoxdur. Kadrda günahkar körpüdə uzaqdan kiçik görünür. `script_edit` diaqnostikası təmiz. `autotest.txt` = `off`.
   - YOXLANMAYIB: ssenari 4 `idle`; günahkarın yaxın plan görünüşü; itələmə anının yaxın planı; "günahkar" ssenarisinin nəticə mətni (indi ssenari 2 ilə eynidir, `guilty` mətni yoxdur); ssenari 4-də 5 nəfərin "bağlı" olması vizual olaraq göstərilmir. Növbəti: 6.4 (qəza kamerası ssenari 2/4: svetofor dirəyi x=8.6 z≈2; körpü üstündən 1-ci şəxs kamera), sonra 6.5. Commit olunmayıb (istifadəçi edir).
 
+- **2026-12-05 (davam) 6.4 HAZIRDIR (ssenari 2/4 kameralar):**
+  - Qəza kamerası (ssenari 4, nəticə kadrı): svetofor dirəyi kadra düşmür, tramvay körpü dayaqlarından əvvəl dayanıb, körpü arxa planda; KOD DƏYİŞMƏDİ.
+  - Birinci şəxs kamera: `camera_rig.gd` yeni `mode == 2` (`eye: Vector3` parametri, FOV 72, hər kadr kəsmə/snap, baxış nöqtəsi `(eye.x-0.2, eye.y-0.75, eye.z-12)`); `game.gd` `_process`: `uses_bridge` ssenarilərində qaçış fazasında və qəzadan əvvəl `mode=2`, `eye = _pusher.global_position + (0, 1.72, -0.6)` (daha yaxın gözdə itələyənin öz saçı/başı kadra girirdi: 1.62/-0.05 və 1.66/-0.35 rədd olundu). Qəza başlayanda `_crash_view` ilə mode 1-ə kəsilir. Yoxlama `shot:2:act:1.5,3.5,5.6,6.8`: yaxınlaşan tramvay körpüdən görünür, iri adam məhəccər qarşısında, itələmə anında adamın qolları yuxarıdadır, 0 xəta/xəbərdarlıq.
+  - YOXLANMAYIB: ssenari 4 birinci şəxs (ssenari 2 ilə eyni kod yolu); `idle` rejimində FPS kamera; itələyənin öz qollarının kadra düşməsi (indi görünmür); FPS kamerada HUD örtüyü (kiçik).
+
 ### Mərhələ 7: Səs, kamera effektləri, menyu, Settings, optimallaşdırma, export, yekun README/CREDITS — başlamayıb
 
 ## F. Növbəti sessiyada ilk addımlar

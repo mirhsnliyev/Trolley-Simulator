@@ -19,9 +19,12 @@ var _prev_mode := 0
 ## mode: 0 = adi izləmə, 1 = qəza kamerası. left: yolun sonuna qalan məsafə (99 = bilinmir).
 ## Qeyd: Godot-da kamera +Z-ə baxanda ekranın sağı -X-dir, ona görə prototipin x-i burada tərsinədir.
 func update_cam(dt: float, mode: int, fx: float, fz: float, left: float, snap: bool,
-		cx: float = 0.0, cz: float = 0.0) -> void:
+		cx: float = 0.0, cz: float = 0.0, eye: Vector3 = Vector3.ZERO) -> void:
 	var tgt := Vector3(fx + 1.5, 7.5, fz - 20.0)
 	var look_pt := Vector3(fx * 0.5, 1.5, fz + 28.0)
+	if mode == 2:   # birinci şəxs: körpüdə itələyən adamın gözü, tramvaya (−Z) baxır
+		tgt = eye
+		look_pt = Vector3(eye.x - 0.2, eye.y - 0.75, eye.z - 12.0)
 	if mode == 1:
 		tgt = Vector3(cx + 10.0, CRASH_CAM_H, cz - 11.0)
 		look_pt = Vector3(cx - 0.5, 1.2, cz + 4.0)
@@ -32,7 +35,9 @@ func update_cam(dt: float, mode: int, fx: float, fz: float, left: float, snap: b
 	var k := 1.0
 	# Qəza kamerasına keçid kəsmə (cut) ilə olur: yavaş sürüşmə körpünün üstündən keçib məhəccəri kadrın yarısına çəkirdi.
 	# Keçid HUD flaşı və titrəmə ilə üst-üstə düşür.
-	var cut := snap or (mode == 1 and _prev_mode != 1)
+	var cut := snap or (mode != 0 and _prev_mode != mode)
+	if mode == 2:
+		cut = true   # göz itələyənin başına bərk bağlıdır, gecikmə olmasın
 	if not (cut or not _inited):
 		k = minf(1.0, dt * 3.0)
 	_inited = true
@@ -46,6 +51,8 @@ func update_cam(dt: float, mode: int, fx: float, fz: float, left: float, snap: b
 		tf = 62.0 - 12.0 * clampf((45.0 - left) / 45.0, 0.0, 1.0)   # tramvay yaxınlaşdıqca kamera yaxınlaşır
 	elif mode == 1:
 		tf = 50.0
+	elif mode == 2:
+		tf = 72.0
 	cam.fov = tf if cut else lerpf(cam.fov, tf, minf(1.0, dt * 2.5))
 	shake = maxf(0.0, shake - dt * 1.8)
 	if shake > 0.0:

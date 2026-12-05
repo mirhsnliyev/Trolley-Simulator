@@ -397,7 +397,11 @@ func _process(delta: float) -> void:
 		if _push != null:
 			_push.update(delta)
 	var mode := 1 if _crash_view else 0
-	_rig.update_cam(delta, mode, fx, fz, left, false, _cx, _cz)
+	var eye := Vector3.ZERO
+	if mode == 0 and phase == PH_RUN and gm.scenario().uses_bridge and is_instance_valid(_pusher):
+		mode = 2   # ssenari 2 və 4: körpüdən birinci şəxs kamera
+		eye = _pusher.global_position + Vector3(0.0, 1.72, -0.6)
+	_rig.update_cam(delta, mode, fx, fz, left, false, _cx, _cz, eye)
 	_update_hud(phase, fx, fz)
 	_shot_tick()
 
