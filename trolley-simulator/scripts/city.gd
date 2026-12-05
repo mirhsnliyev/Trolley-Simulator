@@ -110,7 +110,7 @@ func _build_ground() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(700, 700)
 	g.mesh = pm
-	g.material_override = _mat(Color("#6a6660"))
+	g.material_override = _wet_stone(true)   # yol: yaş daş kərpic döşəmə (bax: wet_stone.gdshader)
 	add_child(g)
 
 
@@ -122,7 +122,7 @@ func _build_sidewalks() -> void:
 		bm.size = Vector3(ROW_X - 8.0, 0.16, Z_MAX - Z_MIN)
 		sw.mesh = bm
 		sw.position = Vector3(side * (8.0 + bm.size.x / 2.0), 0.08, (Z_MAX + Z_MIN) / 2.0)
-		sw.material_override = _paving(Color("#9a9184"))
+		sw.material_override = _wet_stone(false)   # səki: yaş daş plita
 		add_child(sw)
 		var curb := MeshInstance3D.new()
 		var cm := BoxMesh.new()
@@ -380,6 +380,36 @@ func _process(delta: float) -> void:
 		else:
 			lm.emission_energy_multiplier = 0.0
 			lm.albedo_color = Color(lit.r * LENS_OFF_DIM, lit.g * LENS_OFF_DIM, lit.b * LENS_OFF_DIM, lit.a)
+
+
+## Yaş daş materialı (shader): road=true -> yol kərpici (kiçik daşlar, çox yaş, böyük gölməçələr),
+## false -> səki plitəsi (0.6 m, az yaş). Hər növ üçün material bir dəfə yaranır.
+var _wet_mats := {}
+func _wet_stone(road: bool) -> Material:
+	if _wet_mats.has(road):
+		return _wet_mats[road]
+	var sh := load("res://scripts/wet_stone.gdshader") as Shader
+	if sh == null:
+		return _mat(Color("#6a6660")) if road else _paving(Color("#9a9184"))   # shader yoxdursa köhnə material
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	if road:
+		m.set_shader_parameter("stone_a", Color("#4a4541"))
+		m.set_shader_parameter("stone_b", Color("#6e675e"))
+		m.set_shader_parameter("cell", Vector2(0.5, 0.25))
+		m.set_shader_parameter("stagger", 1.0)
+		m.set_shader_parameter("wetness", 0.85)
+		m.set_shader_parameter("puddle_amount", 0.4)
+	else:
+		m.set_shader_parameter("stone_a", Color("#988f82"))
+		m.set_shader_parameter("stone_b", Color("#b3aa9b"))
+		m.set_shader_parameter("cell", Vector2(0.6, 0.6))
+		m.set_shader_parameter("stagger", 0.0)
+		m.set_shader_parameter("wetness", 0.55)
+		m.set_shader_parameter("puddle_amount", 0.18)
+		m.set_shader_parameter("seam_width", 0.05)
+	_wet_mats[road] = m
+	return m
 
 
 ## Səki üçün prosedural daş plita teksturası: 4x4 plita (hər biri azca fərqli ton), tünd tikiş.
