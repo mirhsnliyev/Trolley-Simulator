@@ -21,6 +21,10 @@ const VARIANTS := [
 	{"cloth": Color("#d7cbbd"), "pants": Color("#3a4f78"), "skin": Color("#d9a984"), "hair_c": Color("#5a3a22"), "hair": "long", "extras": ["coat_long"], "scale": 0.97},
 ]
 
+## İri bədənli adam (ssenari 2–4). Prototip: boyu eyni, eni ≈1.38x, qalınlığı ≈1.24x.
+## Ayrıca konfiqdir ki, VARIANTS indeksləri (index % size) sürüşməsin.
+const HEAVY := {"cloth": Color("#2f5fa8"), "pants": Color("#2a2a2e"), "skin": Color("#d9a984"), "hair_c": Color("#1a1410"), "hair": "short", "extras": ["jacket"], "scale": 1.02, "girth": Vector3(1.38, 1.0, 1.24)}
+
 var mode: StringName = &"idle":
 	set(v):
 		if v == mode:
@@ -63,6 +67,13 @@ func setup_variant(index: int) -> void:
 	setup(VARIANTS[index % VARIANTS.size()])
 
 
+## İri bədənli adam; cfg ilə rəng/ölçü üstünə yazıla bilər (məs. günahkar: tünd paltar).
+func setup_heavy(over: Dictionary = {}) -> void:
+	var cfg := HEAVY.duplicate()
+	cfg.merge(over, true)
+	setup(cfg)
+
+
 func setup(cfg: Dictionary) -> void:
 	ph = randf() * TAU
 	if ResourceLoader.exists(MODEL_PATH):
@@ -71,7 +82,8 @@ func setup(cfg: Dictionary) -> void:
 			_model = ps.instantiate() as Node3D
 			_model.rotation_degrees.y = 180.0
 			var sc: float = cfg.get("scale", 1.0)
-			_model.scale = Vector3(sc, sc, sc)
+			var g: Vector3 = cfg.get("girth", Vector3.ONE)
+			_model.scale = Vector3(sc * g.x, sc * g.y, sc * g.z)
 			add_child(_model)
 			_tint(_model, cfg)
 			_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer

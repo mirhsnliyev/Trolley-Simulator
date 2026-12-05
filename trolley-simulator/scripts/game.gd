@@ -233,6 +233,11 @@ func _build_scenario() -> void:
 		_one = _make_person(5)
 		_one.position = Vector3(6.0 * PathUtil.RIGHT, 0.0, 30.0)
 		_scn_root.add_child(_one)
+	elif rt == 2:   # dövrə yolun sonunda iri bədənli adam (prototip: (5, 0, 18); Godot-da x güzgülənir)
+		_one = PersonScript.new()
+		_one.setup_heavy()
+		_one.position = Vector3(5.0 * PathUtil.RIGHT, 0.0, 18.0)
+		_scn_root.add_child(_one)
 	if s.uses_lever:
 		_lever = LeverScript.new()
 		_lever.position = Vector3(-3.4, 0.0, -9.0)   # yolun sağ tərəfi (kameraya görə)

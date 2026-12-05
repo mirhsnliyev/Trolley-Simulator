@@ -28,7 +28,7 @@ const SCENARIO_PATHS: Array[String] = [
 const REFLECTION := "Bu qərarı niyə verdin?"
 
 ## Hazır olan ssenarilərin id-ləri (Mərhələ 2: yalnız 1; Mərhələ 6-da 2–4 əlavə olunacaq).
-const IMPLEMENTED_IDS := [1]
+const IMPLEMENTED_IDS := [1, 3]
 
 var scenarios: Array[ScenarioData] = []
 var phase: Phase = Phase.MENU
