@@ -8,6 +8,7 @@ const SECTION_COUNT := 5
 const PITCH := 4.0            # seksiyaların mərkəzləri arası məsafə
 const YELLOW := Color("#F2B705")
 const GRAPHITE := Color("#2b2e33")
+const ROOF_COLOR := Color("#3a3b3e")   # dam: isti qrafit (əvvəl mavimtıl/bənövşəyi idi)
 const SIGN_ENERGY := 1.0      # lövhənin emissive enerjisi (3.0 idi: bloom yazını solğun göstərirdi)
 
 var route := PackedVector2Array()
@@ -45,6 +46,7 @@ func _build_model(sec: Node3D, k: int) -> bool:
 	if ps == null:
 		return false
 	sec.add_child(ps.instantiate())
+	_tune_roof(sec)
 	if k == 0:   # "28 Baku" yazısı baş seksiyanın lövhəsinin üstündə
 		_dim_sign(sec)
 		var lbl := Label3D.new()
@@ -58,6 +60,20 @@ func _build_model(sec: Node3D, k: int) -> bool:
 		lbl.rotation_degrees.x = -34.2
 		sec.add_child(lbl)
 	return true
+
+
+## Bütün mesh-lərdə "roof" materialının rəngini sarı-qrafit palitraya uyğunlaşdırır.
+func _tune_roof(sec: Node3D) -> void:
+	for n in sec.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat != null and mat.resource_name == "tram_roof":
+				mat.albedo_color = ROOF_COLOR
+				mat.roughness = 0.55
+				mat.metallic = 0.25
 
 
 ## Baş seksiyanın "tram_sign" materialının emissive enerjisini azaldır (yazı kontrastı üçün).
