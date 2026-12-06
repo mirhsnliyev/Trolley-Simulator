@@ -15,9 +15,11 @@ const PersonScript := preload("res://scripts/person.gd")
 const LeverScript := preload("res://scripts/switch_lever.gd")
 const CityScript := preload("res://scripts/city.gd")
 const PushScript := preload("res://scripts/push_sequence.gd")
+const SettingsMenuScript := preload("res://scripts/settings_menu.gd")
 
 const SPEED := 9.0        # GameManager.SPEED ilə eyni olmalıdır
 const START_Z := -60.0    # GameManager.START_Z ilə eyni olmalıdır
+const PH_MENU := 0
 const PH_RUN := 1
 const PH_RESULT := 2
 
@@ -49,22 +51,25 @@ var _auto_idx := 0
 var _auto_decided := false
 var _shots: Array = []   # "shot" rejimi: ekran görüntüsü alınacaq qaçış saniyələri
 var _shot_idx := 0
+var _applied_mood := -1      # _world-un qurulduğu əhval/keyfiyyət (GameSettings ilə uyğunsuzluq -> yenidən qur)
+var _applied_quality := -1
 
 
 func _ready() -> void:
 	gm = get_node("/root/GameManager")
 	sfx = get_node("/root/SFX")
-	_build_environment()
-	_build_ground()
+	_sync_world()
 	_hud = load("res://scenes/ui/hud.tscn").instantiate()
 	_ui.add_child(_hud)
 	_result = load("res://scenes/ui/result.tscn").instantiate()
 	_ui.add_child(_result)
+	_ui.add_child(SettingsMenuScript.new())   # 7.4: Ayarlar paneli (F2), HUD və nəticənin üstündə
 	gm.scenario_changed.connect(_enter_menu)
 	gm.run_started.connect(_on_run_started)
 	gm.decided.connect(_on_decided)
 	gm.deadline_missed.connect(_on_deadline_missed)
 	gm.result_ready.connect(_on_result_ready)
+	get_node("/root/GameSettings").changed.connect(_on_settings_changed)
 	_enter_menu(int(gm.current))
 	if FileAccess.file_exists("res://autotest.txt"):
 		var flag := FileAccess.get_file_as_string("res://autotest.txt").strip_edges()
@@ -204,6 +209,31 @@ func _build_ground() -> void:
 	_world.add_child(CityScript.new())
 
 
+## 7.4: _world (WorldEnvironment, günəş, doldurma işığı, şəhər) cari əhval/keyfiyyətə uyğun deyilsə yenidən qurur.
+## _world-un yalnız bu iki funksiyanın yaratdığı uşaqları var (game.tscn-də başqası yoxdur).
+func _sync_world() -> void:
+	var gs = get_node("/root/GameSettings")
+	if int(gs.mood) == _applied_mood and int(gs.quality) == _applied_quality:
+		return
+	for c in _world.get_children():
+		_world.remove_child(c)   # dərhal çıxar: iki WorldEnvironment eyni anda qalmasın
+		c.queue_free()
+	_build_environment()
+	_build_ground()
+	_applied_mood = int(gs.mood)
+	_applied_quality = int(gs.quality)
+
+
+## GameSettings.changed: yalnız menyuda və yalnız əhval/keyfiyyət dəyişibsə (səs slayderi səhnəni qurmur).
+## Qaçış/nəticə zamanı dəyişiklik növbəti _enter_menu / _on_run_started-də tətbiq olunur.
+func _on_settings_changed() -> void:
+	var gs = get_node("/root/GameSettings")
+	if int(gs.mood) == _applied_mood and int(gs.quality) == _applied_quality:
+		return
+	if int(gm.phase) == PH_MENU:
+		_enter_menu(int(gm.current))   # _sync_world + ssenarini yenidən qurur (LOW: ballast/ağac sayı)
+
+
 # ---------- Ssenari dünyası ----------
 
 func _make_person(variant: int):
@@ -299,6 +329,7 @@ func _enter_menu(_index: int = 0) -> void:
 	_crash_view = false
 	sfx.stop_all()
 	_result.hide_result()
+	_sync_world()
 	_build_scenario()
 	var names := ""
 	var k := 1
@@ -316,6 +347,7 @@ func _on_run_started() -> void:
 	_crash_view = false
 	_horns.clear()
 	_auto_decided = false
+	_sync_world()
 	_build_scenario()
 	sfx.stop_all()
 	sfx.start_roll()
