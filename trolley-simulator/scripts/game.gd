@@ -187,6 +187,17 @@ func _build_environment() -> void:
 		sun.light_angular_distance = 0.5   # yumşaq kölgə kənarları
 	_world.add_child(sun)
 
+	# --- Mərhələ 6.5: yalnız HIGH-da soyuq mavi doldurma işığı (arxadan, kölgəsiz) ---
+	# Günəş qabaqdan (+z) vurur, tramvayın arxası (kamera tərəfi) kölgədə tünd qalırdı.
+	if high and sunset:
+		var fill := DirectionalLight3D.new()
+		fill.light_color = Color(0.55, 0.68, 0.95)
+		fill.light_energy = 0.35
+		fill.light_specular = 0.2          # yaş yolda ikinci əks yaranmasın
+		fill.shadow_enabled = false
+		fill.rotation_degrees = Vector3(-28.0, 192.0, 0.0)   # günəşin əksi istiqaməti: arxadan irəli
+		_world.add_child(fill)
+
 
 func _build_ground() -> void:
 	# Torpaq, səkilər, binalar və körpü city.gd-dədir

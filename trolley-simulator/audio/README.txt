@@ -25,3 +25,9 @@ Pulsuz mənbələr:
     https://budgetpixel.com/sfx/sharp-bone-snap-a320c593
 
 Mixkit .mp3 verir. Oyun mp3-ü oxuya bilməsə, .wav/.ogg-ə çevir (məsələn Audacity ilə).
+
+LAYİHƏNİN ÖZ SƏSLƏRİ
+  lever.wav  Bu layihə üçün sıfırdan sintez edilib (xarici qeyd/nümunə istifadə olunmayıb): iki qısa "klik-klak",
+             hər biri süzülmüş səs-küy partlayışı + 4 qeyri-harmonik sürətlə sönən sinus tonu (1850/2960/4380/6100 Hz).
+             44,1 kHz, mono, 16-bit, 0,22 s. Generator: scripts/gen_lever_wav.gd (deterministik; eyni nəticəni təkrar verir).
+             Müəllif hüququ: layihə müəllifinə məxsusdur; lisenziya CC0 (heç bir atribusiya tələb olunmur).
