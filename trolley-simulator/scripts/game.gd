@@ -212,6 +212,27 @@ func _make_person(variant: int):
 	return p
 
 
+## Ssenari 4: 5 nəfər günahkar tərəfindən yola bağlanıb. İp halqaları (sinə və diz hündürlüyündə) insanın
+## kökünün uşağıdır, ona görə ragdoll-da bədənlə birgə hərəkət edir. Yüngül: hər adama 2 kiçik torus.
+func _add_rope(p: Node3D) -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("#a88a55")
+	m.roughness = 0.95
+	for cfg in [[1.25, 0.27], [0.55, 0.19]]:   # [hündürlük, halqa radiusu]
+		var r: float = cfg[1]
+		var t := TorusMesh.new()
+		t.inner_radius = r - 0.035   # ip qalınlığı ~7 sm: 15–25 m məsafədən də seçilsin
+		t.outer_radius = r + 0.035
+		t.rings = 24
+		t.ring_segments = 6
+		var mi := MeshInstance3D.new()
+		mi.mesh = t
+		mi.material_override = m
+		mi.position.y = cfg[0]
+		mi.scale = Vector3(1.0, 1.0, 0.7)
+		p.add_child(mi)
+
+
 func _build_scenario() -> void:
 	for c in _scn_root.get_children():
 		c.queue_free()
@@ -245,6 +266,8 @@ func _build_scenario() -> void:
 		p.position = Vector3(offs[k].x, 0.0, offs[k].y)
 		_scn_root.add_child(p)
 		_five.append(p)
+		if s.guilty:
+			_add_rope(p)
 	if rt == 1:   # sağdakı budaq yolda tək adam
 		_one = _make_person(5)
 		_one.position = Vector3(6.0 * PathUtil.RIGHT, 0.0, 30.0)

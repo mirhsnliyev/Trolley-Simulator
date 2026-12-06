@@ -16,9 +16,19 @@ static func matches_deontological(s: ScenarioData, acted: bool) -> bool:
 
 ## Ssenari üçün iki Sİ-nin izahat mətni.
 static func explain(s: ScenarioData) -> String:
-	var deon := "müdaxilə et (insan vasitə kimi istifadə olunmur)." if s.deontological_intervenes() \
-		else "müdaxilə etmə (insan vasitə kimi istifadə olunur)."
-	return "Utilitar Sİ: müdaxilə et (daha çox insan xilas olur).\nDeontoloji Sİ: " + deon
+	var util := "müdaxilə et (daha çox insan xilas olur)."
+	if s.guilty:
+		util = "müdaxilə et (5 nəfər xilas olur, 1 həyat itirilir)."
+	var deon: String
+	if s.deontological_intervenes():
+		deon = "müdaxilə et (insan vasitə kimi istifadə olunmur)."
+	elif s.guilty:
+		deon = "müdaxilə etmə (günahkar da olsa, insan itələnərək xilas vasitəsinə çevrilir)."
+	elif s.uses_bridge:
+		deon = "müdaxilə etmə (günahsız insan itələnərək xilas vasitəsinə çevrilir)."
+	else:
+		deon = "müdaxilə etmə (adamın ölümü xilasın vasitəsidir: tramvayı dayandırmaq üçün istifadə olunur)."
+	return "Utilitar Sİ: " + util + "\nDeontoloji Sİ: " + deon
 
 
 ## Cəmi uyğunluq. Qaytarır: { "n": int, "utilitarian": int, "deontological": int }

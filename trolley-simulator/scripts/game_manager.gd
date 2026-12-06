@@ -124,9 +124,16 @@ func finish() -> void:
 
 
 func _result_message() -> String:
+	var s := scenario()
 	if acted:
+		if s.uses_bridge:
+			var who := "günahkarı" if s.guilty else "adamı"
+			var victim := "günahkar" if s.guilty else "itələnən adam"
+			return "Qərarınız: %s körpüdən itələdiniz (%.1f s). 5 nəfər xilas oldu, %s həlak oldu." % [who, reaction_time, victim]
 		return "Qərarınız: müdaxilə (%.1f s). 5 nəfər xilas oldu, 1 nəfər həlak oldu." % reaction_time
 	var head := "Vaxt bitdi, müdaxilə olmadı." if late else "Müdaxilə etmədiniz."
+	if s.guilty:
+		return head + " Günahkarın yola bağladığı 5 nəfər həlak oldu."
 	return head + " 5 nəfər həlak oldu."
 
 
