@@ -42,6 +42,9 @@ var _walkers: Array = []         # səkidə gednələr: {n, zmin, zmax, dir}
 var _lens_mats := {}             # svetofor linzaları: "red" / "amber" / "green" -> material
 var _sig_t := 0.0
 var _paving_mat: StandardMaterial3D = null
+var _bridge_root: Node3D = null  # 7.D.1: körpü (yalnız uses_bridge ssenarilərində görünür)
+var _filler: Node3D = null       # 7.D.1: körpüsüz ssenarilərdə körpü aralığını dolduran bina/lampa/ağaclar
+var _gap_from := {}              # side -> körpü aralığından əvvəl son binanın bitdiyi z (bax: _build_buildings)
 
 
 func _ready() -> void:
@@ -54,6 +57,7 @@ func _ready() -> void:
 	_build_trees()
 	_build_skyline()
 	_build_far_backdrop()
+	_build_filler()
 
 
 func _load(model_name: String) -> PackedScene:
@@ -141,6 +145,7 @@ func _build_bridge() -> void:
 	b.position = Vector3(0.0, 0.0, BRIDGE_Z)
 	b.scale = Vector3(1.0, BRIDGE_SCALE_Y, 1.0)
 	add_child(b)
+	_bridge_root = b
 
 
 ## Binalar: sabit seed ilə təsadüfi variant seçilir, körpü pilləkəni aralığı boş saxlanılır.
@@ -154,6 +159,7 @@ func _build_buildings() -> void:
 			var n: String = names[rng.randi() % names.size()]
 			var w: float = LOTS[n]
 			if z + w > GAP.x and z < GAP.y:
+				_gap_from[side] = z
 				z = GAP.y   # körpü aralığını keç
 				continue
 			var ps := _load("bld_" + n)
@@ -166,12 +172,13 @@ func _build_buildings() -> void:
 
 
 ## Lampaların z mövqeləri: sol cərgə -112 + 32k, sağ cərgə -96 + 32k; körpü zonası buraxılır.
-func _lamp_zs(side: float) -> Array:
+## zone_only=true: yalnız körpü zonasına düşən (adətən buraxılan) lampalar, _build_filler üçün.
+func _lamp_zs(side: float, zone_only: bool = false) -> Array:
 	var out: Array = []
 	var z0 := -112.0 if side < 0.0 else -96.0
 	for k in 10:
 		var z := z0 + 32.0 * float(k)
-		if z > 180.0 or _in_zone(z, 3.0):
+		if z > 180.0 or _in_zone(z, 3.0) != zone_only:
 			continue
 		out.append(z)
 	return out
@@ -278,6 +285,107 @@ func _build_trees() -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		add_child(mmi)
+
+
+## 7.D.1: körpüsüz ssenarilərdə (1, 3) körpü aralığı (GAP, PROP_ZONE) küçənin qalanı kimi dolur.
+## Hamısı _filler-in uşağıdır; set_bridge(false) onu göstərir, set_bridge(true) gizlədir (şəhər yenidən qurulmur).
+func _build_filler() -> void:
+	_filler = Node3D.new()
+	_filler.name = "NoBridgeFiller"
+	_filler.visible = false
+	add_child(_filler)
+	var high: bool = get_node("/root/GameSettings").is_high()
+	# Binalar: boş qalan [_gap_from, GAP.y] aralığı sığan variantlarla doldurulur, artıq yer bərabər bölünür
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11   # əsas binaların seed-indən (7) fərqli: mövcud düzülüş dəyişmir
+	var names := LOTS.keys()
+	var min_w: float = LOTS.values().min()
+	for side in [-1.0, 1.0]:
+		var z0: float = _gap_from.get(side, GAP.x)
+		var span := GAP.y - z0
+		var picks: Array = []
+		var used := 0.0
+		var tries := 0
+		while tries < 20 and used + min_w + 0.4 <= span:
+			tries += 1
+			var n: String = names[rng.randi() % names.size()]
+			var w: float = LOTS[n]
+			if used + w + 0.4 <= span:
+				picks.append([n, w])
+				used += w + 0.4
+		var margin := (span - used) / float(picks.size() + 1)
+		var z := z0 + margin
+		for p in picks:
+			var bw: float = p[1]
+			var ps := _load("bld_" + String(p[0]))
+			if ps != null:
+				var bld := ps.instantiate() as Node3D
+				bld.position = Vector3(side * (ROW_X + DEPTH / 2.0), 0.0, z + bw / 2.0)
+				bld.rotation_degrees.y = 90.0 if side < 0.0 else -90.0
+				_filler.add_child(bld)
+			z += bw + 0.4 + margin
+	# Lampalar (_build_props-da zonada buraxılanlar), HIGH-da isti işıqla
+	for side in [-1.0, 1.0]:
+		for lz in _lamp_zs(side, true):
+			var lamp := _spawn("prop_lamp", Vector3(side * 8.9, 0.0, lz))
+			if lamp == null:
+				continue
+			lamp.reparent(_filler)
+			if high:
+				var light := OmniLight3D.new()
+				light.position = Vector3(0.0, 4.45, 0.0)
+				light.light_color = Color(1.0, 0.72, 0.4)
+				light.light_energy = 2.0
+				light.omni_range = 14.0
+				lamp.add_child(light)
+	# Ağaclar: _build_trees ilə eyni qayda (səki x=±11), yalnız zonaya düşənlər
+	var meshes: Array = [_mesh_of("tree_a"), _mesh_of("tree_b"), _mesh_of("tree_c")]
+	var xforms: Array = [[], [], []]
+	var trng := RandomNumberGenerator.new()
+	trng.seed = 31
+	var step := 16.0 if high else 32.0
+	for side in [-1.0, 1.0]:
+		var lamps: Array = _lamp_zs(side) + _lamp_zs(side, true)
+		var tz0 := -124.0 + (0.0 if side < 0.0 else 8.0)
+		while tz0 < 184.0:
+			var tz := tz0 + trng.randf_range(-1.5, 1.5)
+			tz0 += step
+			if not _in_zone(tz, 4.0):
+				continue
+			var near_lamp := false
+			for lz in lamps:
+				if absf(tz - lz) < 5.5:
+					near_lamp = true
+			if near_lamp:
+				continue
+			var r := trng.randf()
+			var v := 0 if r < 0.4 else (1 if r < 0.75 else 2)
+			if meshes[v] == null:
+				continue
+			var sc := trng.randf_range(0.85, 1.1) if v == 0 else trng.randf_range(0.9, 1.25)
+			var rot_basis := Basis(Vector3.UP, trng.randf() * TAU).scaled(Vector3(sc, sc, sc))
+			xforms[v].append(Transform3D(rot_basis, Vector3(side * 11.0, 0.0, tz)))
+	for v in 3:
+		var xs: Array = xforms[v]
+		if xs.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = meshes[v]
+		mm.instance_count = xs.size()
+		for i in xs.size():
+			mm.set_instance_transform(i, xs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		_filler.add_child(mmi)
+
+
+## 7.D.1: körpü yalnız uses_bridge ssenarilərdə (2, 4) görünür; digərlərində onun yerini _filler tutur.
+func set_bridge(on: bool) -> void:
+	if _bridge_root != null:
+		_bridge_root.visible = on
+	if _filler != null:
+		_filler.visible = not on
 
 
 ## Uzaq fon: Alov Qüllələri və TV qülləsi (real miqyas, yüzlərlə metr aralıda, kölgəsiz).

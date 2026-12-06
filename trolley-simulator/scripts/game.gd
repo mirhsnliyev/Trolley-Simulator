@@ -54,6 +54,7 @@ var _shot_idx := 0
 var _applied_mood := -1      # _world-un qurulduğu əhval/keyfiyyət (GameSettings ilə uyğunsuzluq -> yenidən qur)
 var _perf_q := 0             # "perf:" rejimi: 0 = HIGH, 1 = LOW
 var _applied_quality := -1
+var _city = null             # 7.D.1: city.gd nüsxəsi (körpünü ssenariyə görə göstərir/gizlədir)
 
 
 func _ready() -> void:
@@ -255,7 +256,8 @@ func _build_environment() -> void:
 
 func _build_ground() -> void:
 	# Torpaq, səkilər, binalar və körpü city.gd-dədir
-	_world.add_child(CityScript.new())
+	_city = CityScript.new()
+	_world.add_child(_city)
 
 
 ## 7.4: _world (WorldEnvironment, günəş, doldurma işığı, şəhər) cari əhval/keyfiyyətə uyğun deyilsə yenidən qurur.
@@ -321,6 +323,8 @@ func _build_scenario() -> void:
 	_push = null
 	_lever = null
 	var s = gm.scenario()
+	if _city != null:
+		_city.set_bridge(s.uses_bridge)   # 7.D.1: körpü yalnız ssenari 2 və 4-də
 	_route_idle = PathUtil.route(s, false, START_Z)
 	_route_act = PathUtil.route(s, true, START_Z)
 	var main_vis: PackedVector2Array = PathUtil.visual_route(s, false, START_Z)
