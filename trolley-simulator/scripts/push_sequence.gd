@@ -108,7 +108,7 @@ func update(delta: float) -> void:
 		_man.mode = &"flail"
 	if not _screamed and t >= TAU0 * _f:
 		_screamed = true
-		_sfx.play("scream", 0.8, randf_range(0.95, 1.05), 0.0, 2.5)
+		_sfx.play_push_scream()
 	if t >= (_tl + 0.26) * _f:   # yerə dəyib: hərəkətsiz
 		_man.mode = &"limp"
 		_man.is_down = true

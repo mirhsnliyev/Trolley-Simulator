@@ -295,7 +295,7 @@ func _on_run_started() -> void:
 	_auto_decided = false
 	_build_scenario()
 	sfx.stop_all()
-	sfx.loop("roll", 0.6)
+	sfx.start_roll()
 	_result.hide_result()
 	_hud.show_run(gm.scenario())
 	_hud.set_banner("")
@@ -307,7 +307,7 @@ func _on_decided(rt: float) -> void:
 	var s = gm.scenario()
 	if s.uses_lever and _lever != null:
 		_lever.pull()
-		sfx.play("lever", 0.8, 1.0, 0.0, 1.0)
+		sfx.play_lever()
 	_tram.set_route(_route_act)   # s saxlanılır: tramvay yolun ayrıldığı nöqtədən budaq yola keçir
 	if s.uses_bridge and _pusher != null and _one != null:
 		_push = PushScript.new()
@@ -454,7 +454,7 @@ func _check_horns(left: float) -> void:
 	for th in [34, 15]:
 		if left < th and not _horns.has(th):
 			_horns[th] = true
-			sfx.play("horn", 0.9, 1.0, 0.0, 2.5)
+			sfx.play_horn()
 
 
 ## Toqquşma (prototipdəki crash()): qurbanlar uçur, səslər, kamera, yavaş çəkiliş.
@@ -475,8 +475,7 @@ func _crash(h: Vector3) -> void:
 	for v in victims:
 		if v == null:
 			continue
-		sfx.play("crunch", 0.7 if many else 0.9, randf_range(0.9, 1.1), idx * 0.05 + randf() * 0.05, 1.5)
-		sfx.play("scream", 0.65 if many else 0.9, randf_range(0.92, 1.08), 0.12 + randf() * 0.3, 2.5)
+		sfx.crash_hit(idx, many, not v.is_down)   # itələnib yerə düşmüş adam yenidən qışqırmır
 		v.hit(fwd, h.x, h.z)
 		idx += 1
 	if gm.acted:

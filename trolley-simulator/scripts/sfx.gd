@@ -3,20 +3,54 @@ extends Node
 ## Hadisə adı = fayl adı (roll, horn, scream, crunch, lever). Eyni hadisə üçün
 ## scream.wav, scream2.wav, scream_3.ogg kimi variantlar ola bilər: hər dəfə
 ## təsadüfi biri seçilir və pitch azca dəyişir. Fayl yoxdursa səs sadəcə çalınmır.
+##
+## Mərhələ 7.1: bütün səs səviyyələri (VOL_*) bir yerdədir; oyun kodu yalnız aşağıdakı kiçik funksiyaları çağırır
+## (start_roll, play_horn, play_lever, play_push_scream, crash_hit). Gecikmə/kəsmə taymerləri Engine.time_scale-dən
+## asılı deyil (qəza yavaş çəkilişində səs gecikməsin). Master busa sərt limitləyici qoyulur (5 qurbanın toqquşması klipləməsin).
+##
+## Ölçülmüş mənbə səviyyələri (scripts/audio_probe.gd, dBFS): roll RMS -27 (ilk 16 s: -23..-26), pik -8.6 | horn RMS -16, pik -1.5 |
+## scream RMS -17, pik -2.7 (1.27 s) | crunch RMS -15, pik -0.2 (0.73 s) | lever RMS -22, pik -1.9 (0.22 s).
 
 const DIR := "res://audio"
 const EXTS := ["wav", "ogg", "mp3"]
 const EVENTS := ["roll", "horn", "scream", "crunch", "lever"]
 
+# ---------- Səviyyələr (xətti, 1.0 = faylın öz səviyyəsi) ----------
+const VOL_ROLL := 0.6
+const VOL_HORN := 0.9
+const VOL_LEVER := 0.8
+const VOL_PUSH_SCREAM := 0.8     # körpüdən düşən adamın qışqırığı
+const VOL_CRUNCH := 0.9          # tək qurban
+const VOL_CRUNCH_MANY := 0.5     # 5 qurban (üst-üstə düşür; əvvəl 0.7 idi, klipləyirdi)
+const VOL_SCREAM := 0.9
+const VOL_SCREAM_MANY := 0.5     # əvvəl 0.65
+
+const LIMITER_CEILING_DB := -1.0
+
 var _variants: Dictionary = {}   # ad -> Array[AudioStream]
 var _loops: Dictionary = {}      # ad -> AudioStreamPlayer
+var _gen := 0                    # stop_all() hər çağırışda artır: gözləyən gecikmiş səslər ləğv olunur
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for ev in EVENTS:
 		_variants[ev] = _find_variants(ev)
+	_setup_master_limiter()
 	_report()
+
+
+## Master busa bir dəfə sərt limitləyici qoyur (üst-üstə düşən səslər 0 dBFS-i keçməsin).
+func _setup_master_limiter() -> void:
+	var bus := AudioServer.get_bus_index("Master")
+	if bus < 0:
+		return
+	for i in AudioServer.get_bus_effect_count(bus):
+		if AudioServer.get_bus_effect(bus, i) is AudioEffectHardLimiter:
+			return
+	var lim := AudioEffectHardLimiter.new()
+	lim.ceiling_db = LIMITER_CEILING_DB
+	AudioServer.add_bus_effect(bus, lim)
 
 
 ## DIR içində "ad", "ad2", "ad_3" kimi fayllar tapır.
@@ -68,12 +102,20 @@ func _make_player(ev: String, vol: float, pitch: float) -> AudioStreamPlayer:
 	return p
 
 
-## Qısa səs. delay: gecikmə (s), maxlen: uzun fayl olsa bu saniyədən sonra kəs.
+## Real vaxtla (Engine.time_scale-i nəzərə almadan) gözləyir.
+func _real_wait(sec: float) -> void:
+	await get_tree().create_timer(sec, true, false, true).timeout
+
+
+## Qısa səs. delay: gecikmə (s), maxlen: uzun fayl olsa bu saniyədən sonra kəs. Hər ikisi real saniyədir.
 func play(ev: String, vol: float = 1.0, pitch: float = 1.0, delay: float = 0.0, maxlen: float = 0.0) -> void:
 	if not has_event(ev):
 		return
 	if delay > 0.0:
-		await get_tree().create_timer(delay).timeout
+		var g := _gen
+		await _real_wait(delay)
+		if g != _gen:   # arada stop_all() çağırılıb (yeni qaçış, menyu): köhnə səs çalınmasın
+			return
 	var p := _make_player(ev, vol, pitch)
 	if p == null:
 		return
@@ -81,7 +123,7 @@ func play(ev: String, vol: float = 1.0, pitch: float = 1.0, delay: float = 0.0, 
 	p.play()
 	if maxlen > 0.0:
 		# Lambda yox: p əvvəlcədən azad olunarsa (səs bitdi / stop_all) lambda tutumu "was freed" xətası verirdi.
-		get_tree().create_timer(maxlen).timeout.connect(_cut_player.bind(p.get_instance_id()))
+		get_tree().create_timer(maxlen, true, false, true).timeout.connect(_cut_player.bind(p.get_instance_id()))
 
 
 ## maxlen vaxtı bitəndə səsi kəsir. Oyunçu artıq azad olunubsa heç nə etmir (instance id ilə yoxlanır).
@@ -118,6 +160,7 @@ func stop_loop(ev: String) -> void:
 
 
 func stop_all() -> void:
+	_gen += 1
 	for ev in _loops.keys():
 		stop_loop(ev)
 	for c in get_children():
@@ -126,9 +169,57 @@ func stop_all() -> void:
 			c.queue_free()
 
 
-## F1: bütün səsləri ardıcıl çalır.
+# ---------- Oyun hadisələri (səviyyələr yuxarıdakı VOL_* sabitlərindədir) ----------
+
+func start_roll() -> void:
+	loop("roll", VOL_ROLL)
+
+
+func play_horn() -> void:
+	play("horn", VOL_HORN, 1.0, 0.0, 2.5)
+
+
+## Qol çəkilir (animasiya 0.30 s; faylda iki klik: 0 və 70 ms).
+func play_lever() -> void:
+	play("lever", VOL_LEVER, 1.0, 0.0, 1.0)
+
+
+## Körpüdən itələnib düşən adamın qışqırığı.
+func play_push_scream() -> void:
+	play("scream", VOL_PUSH_SCREAM, randf_range(0.95, 1.05), 0.0, 2.5)
+
+
+## Bir qurbanın toqquşma səsləri. idx: qurbanın sırası (xırçıltılar 50 ms ara ilə), many: bir neçə qurban (səviyyə azalır),
+## scream: yerə yıxılıb hərəkətsiz yatan adam (itələnmiş) toqquşmada yenidən qışqırmasın. base_delay: F1 testi üçün.
+func crash_hit(idx: int, many: bool, scream: bool = true, base_delay: float = 0.0) -> void:
+	play("crunch", VOL_CRUNCH_MANY if many else VOL_CRUNCH, randf_range(0.9, 1.1), base_delay + idx * 0.05 + randf() * 0.05, 1.5)
+	if scream:
+		play("scream", VOL_SCREAM_MANY if many else VOL_SCREAM, randf_range(0.92, 1.08), base_delay + 0.12 + randf() * 0.3, 2.5)
+
+
+## F1: oyundakı səs ardıcıllığını eyni səviyyələrlə çalır (balans yoxlaması, ~13 s):
+## roll fonu; 1.0 s və 3.5 s siqnal; 5.5 s qol; 7.5 s 5 qurbanlı toqquşma; 10.5 s tək qurbanlı toqquşma; 13 s son.
 func test() -> void:
-	var k := 0
-	for ev in ["horn", "scream", "crunch", "lever"]:
-		play(ev, 1.0, 1.0, k * 2.5 + 0.01, 2.2)
-		k += 1
+	stop_all()
+	var g := _gen
+	print("[SFX] F1: roll fonu | 1.0 horn | 3.5 horn | 5.5 lever | 7.5 toqquşma x5 | 10.5 toqquşma x1 | 13.0 son")
+	start_roll()
+	var t := 0.0
+	for step in [[1.0, "horn"], [3.5, "horn"], [5.5, "lever"], [7.5, "crash5"], [10.5, "crash1"], [13.0, "end"]]:
+		await _real_wait(float(step[0]) - t)
+		if g != _gen:   # yeni F1 / yeni qaçış başladı
+			return
+		t = float(step[0])
+		match step[1]:
+			"horn":
+				play_horn()
+			"lever":
+				play_lever()
+			"crash5":
+				stop_loop("roll")
+				for i in 5:
+					crash_hit(i, true)
+			"crash1":
+				crash_hit(0, false)
+			"end":
+				stop_all()
