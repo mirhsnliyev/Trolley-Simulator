@@ -52,6 +52,7 @@ var _auto_decided := false
 var _shots: Array = []   # "shot" rejimi: ekran görüntüsü alınacaq qaçış saniyələri
 var _shot_idx := 0
 var _applied_mood := -1      # _world-un qurulduğu əhval/keyfiyyət (GameSettings ilə uyğunsuzluq -> yenidən qur)
+var _perf_q := 0             # "perf:" rejimi: 0 = HIGH, 1 = LOW
 var _applied_quality := -1
 
 
@@ -78,6 +79,12 @@ func _ready() -> void:
 			_auto = parts[0]
 			_auto_idx = int(parts[1]) - 1 if parts.size() > 1 else 0
 			_auto_start.call_deferred()
+		elif flag.begins_with("perf:"):   # "perf:<ssenari>:<high|low>" – 7.5 ölçmə (VSync söndürülür, FPS/draw call konsola yazılır)
+			var pp := flag.substr(5).split(":")
+			_auto = "perf"
+			_auto_idx = int(pp[0]) - 1
+			_perf_q = 1 if pp.size() > 1 and pp[1] == "low" else 0
+			_perf_run.call_deferred()
 		elif flag.begins_with("shot:"):   # "shot:<ssenari>:<act|idle>:<t1,t2,...>" – MCP runtime sessiyası işləməyəndə ekran görüntüsü üçün
 			var sp := flag.substr(5).split(":")
 			_auto_idx = int(sp[0]) - 1
@@ -97,6 +104,48 @@ func _auto_start() -> void:
 	if int(gm.phase) != PH_RUN:
 		print("[AUTOTEST] start rədd edildi (ssenari hazır deyil): ", gm.scenario().ad)
 		get_tree().quit()
+
+
+# ---------- 7.5 ölçmə ("perf:" rejimi) ----------
+
+## Menyu (3 s) və qaçışın 2–5 s-i (3 s) üçün FPS, kadr vaxtı, draw call, üçbucaq, obyekt sayını yazar, sonra çıxır.
+## Keyfiyyət GameSettings-də yaddaşda dəyişdirilir (cfg-yə YAZILMIR).
+func _perf_run() -> void:
+	var gs = get_node("/root/GameSettings")
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	gs.set("quality", _perf_q)
+	await get_tree().create_timer(0.5).timeout
+	print("[PERF] GPU: ", RenderingServer.get_video_adapter_name(), " | ", RenderingServer.get_current_rendering_method(), " | pəncərə ", get_viewport().get_visible_rect().size, " | keyfiyyət=", "LOW" if _perf_q == 1 else "HIGH")
+	gm.select_scenario(_auto_idx)   # _enter_menu -> _sync_world (LOW-a keçid burada qurulur)
+	await get_tree().create_timer(2.0).timeout
+	await _perf_sample("menyu", 3.0)
+	gm.start_run()
+	while gm.run_time() < 2.0:
+		await get_tree().process_frame
+	await _perf_sample("qaçış", 3.0)
+	get_tree().quit()
+
+
+func _perf_sample(tag: String, secs: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	var last := t0
+	var n := 0
+	var worst := 0
+	var sdc := 0.0
+	var spr := 0.0
+	var sob := 0.0
+	while Time.get_ticks_usec() - t0 < int(secs * 1000000.0):
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		worst = maxi(worst, now - last)
+		last = now
+		n += 1
+		sdc += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		spr += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+		sob += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
+	var el := float(last - t0) / 1000000.0
+	var k := float(maxi(n, 1))
+	print("[PERF] %s: fps=%.1f ort=%.2f ms ən pis kadr=%.1f ms | draw=%d üçbucaq=%d obyekt=%d" % [tag, k / maxf(el, 0.001), 1000.0 * el / k, worst / 1000.0, int(sdc / k), int(spr / k), int(sob / k)])
 
 
 # ---------- Mühit ----------
