@@ -54,6 +54,6 @@ func update_cam(dt: float, mode: int, fx: float, fz: float, left: float, snap: b
 	elif mode == 2:
 		tf = 72.0
 	cam.fov = tf if cut else lerpf(cam.fov, tf, minf(1.0, dt * 2.5))
-	shake = maxf(0.0, shake - dt * 1.8)
+	shake = maxf(0.0, shake - dt / maxf(Engine.time_scale, 0.001) * 1.7)   # real vaxtla ~0.6 s (slow-mo-da dt 4x kiçikdir, titrəmə 2+ s qılırdı)
 	if shake > 0.0:
-		cam.global_position += Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * shake * 0.5
+		cam.global_position += Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * shake * 0.35

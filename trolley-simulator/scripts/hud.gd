@@ -155,7 +155,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if _flash.color.a > 0.0:
-		_flash.color.a = maxf(0.0, _flash.color.a - delta * 1.1)
+		# real vaxtla (slow-mo 0.25 zamanı delta 4x kiçikdir, flaş 2+ s qalırdı): ~0.35 s real
+		_flash.color.a = maxf(0.0, _flash.color.a - delta / maxf(Engine.time_scale, 0.001) * 1.3)
 
 
 # ---------- Vəziyyətlər ----------
@@ -224,7 +225,7 @@ func set_banner(text: String, color: Color = Color.WHITE) -> void:
 
 
 func flash() -> void:
-	_flash.color.a = 0.6
+	_flash.color.a = 0.45
 
 
 ## Mini xəritə: tramvay (tx, tz), 5 nəfərin və tək adamın dünya mövqeyi.
