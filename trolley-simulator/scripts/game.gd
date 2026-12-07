@@ -165,7 +165,7 @@ func _build_environment() -> void:
 	sky_mat.sky_horizon_color = horizon
 	sky_mat.ground_horizon_color = Color("#c08a6c") if sunset else Color("#9fb4c4")
 	sky_mat.ground_bottom_color = Color("#3a3a40")
-	sky_mat.sun_angle_max = 40.0 if sunset else 30.0   # günəşin ətrafındakı parıltı daha geniş
+	sky_mat.sun_angle_max = 32.0 if sunset else 30.0   # günəşin ətrafındakı parıltı daha geniş
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 
@@ -173,16 +173,16 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.8 if high else 1.0   # LOW-da qlobal işıq olmadığı üçün bir az güclü
+	env.ambient_light_energy = (0.7 if high else 0.88) if sunset else (0.8 if high else 1.0)   # LOW-da qlobal işıq olmadığı üçün bir az güclü
 
 	# --- Ton xəritəsi, glow, rəng düzəlişi ---
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.5
-	env.glow_strength = 0.9
+	env.glow_intensity = 0.35 if sunset else 0.5
+	env.glow_strength = 0.8 if sunset else 0.9
 	env.glow_bloom = 0.02
-	env.glow_hdr_threshold = 1.0   # yalnız emissive/parlaq nöqtələr parıldasın
+	env.glow_hdr_threshold = 1.3 if sunset else 1.0   # yalnız emissive/parlaq nöqtələr parıldasın
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 1.08
@@ -191,7 +191,7 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = horizon
 	env.fog_density = 0.0009
-	env.fog_sun_scatter = 0.2 if sunset else 0.0
+	env.fog_sun_scatter = 0.12 if sunset else 0.0
 	env.fog_aerial_perspective = 0.3
 
 	if high:
@@ -218,7 +218,7 @@ func _build_environment() -> void:
 		env.ssr_depth_tolerance = 0.2
 		# Yüngül həcmli duman: günəş şüaları (kölgə açıqdır)
 		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.004
+		env.volumetric_fog_density = 0.003 if sunset else 0.004
 		env.volumetric_fog_albedo = Color(1.0, 0.86, 0.7) if sunset else Color(1.0, 1.0, 1.0)
 		env.volumetric_fog_anisotropy = 0.6   # günəşə doğru səpələnmə
 		env.volumetric_fog_length = 120.0
@@ -232,7 +232,7 @@ func _build_environment() -> void:
 	# --- Günəş: alçaq, isti; yolun oxu boyunca qabaqdan (üfüqə 16 °, oxdan 12 ° sola) ---
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.68, 0.42) if sunset else Color(1.0, 0.97, 0.9)
-	sun.light_energy = 1.7 if sunset else 1.4
+	sun.light_energy = 1.3 if sunset else 1.4
 	sun.rotation_degrees = Vector3(-16.0 if sunset else -50.0, 12.0 if sunset else 140.0, 0.0)
 	sun.shadow_enabled = high
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
