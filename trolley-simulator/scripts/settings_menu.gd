@@ -8,8 +8,8 @@ const PANEL_COLOR := Color(0.03, 0.05, 0.08, 0.94)
 const BLUE := Color("#2f6df0")
 const GRAY := Color(0.18, 0.22, 0.28)
 const MENU_PHASE := 0   # GameManager.Phase.MENU
-## Düymə sırası -> GameSettings dəyəri: Əhval [Gün batımı = 1, Gündüz = 0], Keyfiyyət [Yüksək = 0, Aşağı = 1]
-const MOOD_VALUES := [1, 0]
+## Düymə sırası -> GameSettings dəyəri: Əhval [Gün batımı = 1, Gündüz = 0, Gecə = 2], Keyfiyyət [Yüksək = 0, Aşağı = 1]
+const MOOD_VALUES := [1, 0, 2]
 const QUALITY_VALUES := [0, 1]
 const BLOCKED := ["decide", "start", "sound_test", "scenario_1", "scenario_2", "scenario_3", "scenario_4"]
 
@@ -53,17 +53,17 @@ func _ready() -> void:
 	sb.set_corner_radius_all(16)
 	panel.add_theme_stylebox_override("panel", sb)
 	_dim.add_child(panel)
-	_place(panel, Control.PRESET_CENTER, -330, -220, 330, 240)
+	_place(panel, Control.PRESET_CENTER, -380, -220, 380, 240)
 
 	panel.add_child(_mk_label("Ayarlar", 40, Vector2(30, 18)))
 
 	panel.add_child(_mk_label("Əhval", 28, Vector2(30, 112)))
-	var mood_names := ["Gün batımı", "Gündüz"]
-	for i in 2:
+	var mood_names := ["Gün batımı", "Gündüz", "Gecə"]
+	for i in 3:
 		var b := _mk_button(mood_names[i], 24, true)
 		panel.add_child(b)
-		b.position = Vector2(250 + i * 190, 100)
-		b.size = Vector2(180, 52)
+		b.position = Vector2(250 + i * 165, 100)
+		b.size = Vector2(155, 52)
 		b.pressed.connect(_on_mood.bind(i))
 		_mood_btns.append(b)
 
@@ -92,7 +92,7 @@ func _ready() -> void:
 
 	var close_btn := _mk_button("Bağla (ESC)", 28, false, BLUE)
 	panel.add_child(close_btn)
-	close_btn.position = Vector2(200, 380)
+	close_btn.position = Vector2(250, 380)
 	close_btn.size = Vector2(260, 60)
 	close_btn.pressed.connect(close_panel)
 
@@ -139,8 +139,9 @@ func _on_volume(v: float) -> void:
 
 ## Düymələri və slayderi GameSettings-in cari vəziyyətinə uyğunlaşdırır (siqnal yaratmadan).
 func _refresh() -> void:
-	for i in 2:
+	for i in 3:
 		_mood_btns[i].set_pressed_no_signal(int(_gs.mood) == MOOD_VALUES[i])
+	for i in 2:
 		_qual_btns[i].set_pressed_no_signal(int(_gs.quality) == QUALITY_VALUES[i])
 	_vol.set_value_no_signal(roundf(float(_gs.master_volume) * 100.0))
 	_vol_label.text = "%d %%" % int(_vol.value)

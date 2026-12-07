@@ -44,6 +44,8 @@ const WIN_PX := 32
 const WIN_TILE := 26.4           # teksturanın dünya ölçüsü (8 x 3.3 m)
 const TOWER_SPOTS := [Vector2(-95.0, 760.0), Vector2(150.0, 920.0)]   # Alov Qüllələri, TV qülləsi
 const TOWER_CLEAR := 40.0
+## 7.D.4: gecə dumanının/ufqun rəngi (game.gd _build_night_environment fog_light_color ilə eyni)
+const NIGHT_FOG := Color(0.055, 0.075, 0.13)
 
 static var _win_tex: ImageTexture = null        # pəncərə albedo (bütün şəhər nüsxələri paylaşır)
 static var _win_emit_tex: ImageTexture = null   # pəncərə emissive maskası (7.D.4 gecəsi üçün hazır, indi söndürülüdür)
@@ -118,6 +120,59 @@ func _mesh_of(model_name: String) -> Mesh:
 	return m
 
 
+## Küçə lampasının işığı (fənərlərin emissive-i modeldədir, hər iki keyfiyyətlə görünür).
+## Gün batımı/gündüz: yalnız HIGH-da zəif isti işıq (əvvəlki kimi). Gecə (7.D.4): yalnız kameraya yaxın lampalara
+## (HIGH z -110..80, LOW z -64..36), kölgə yalnız HIGH-da z -52..36 aralığındakılara (say ölçməylə məhdudlaşdırılır).
+func _add_lamp_light(lamp: Node3D, z: float, high: bool) -> void:
+	var night: bool = int(get_node("/root/GameSettings").mood) == 2
+	var light := OmniLight3D.new()
+	light.position = Vector3(0.0, 4.45, 0.0)
+	light.light_color = Color(1.0, 0.72, 0.4)
+	if night:
+		if z < (-110.0 if high else -64.0) or z > (80.0 if high else 36.0):
+			light.free()
+			return
+		light.light_energy = 3.5
+		light.omni_range = 18.0
+		light.shadow_enabled = high and z >= -52.0 and z <= 36.0
+	else:
+		if not high:
+			light.free()
+			return
+		light.light_energy = 2.0
+		light.omni_range = 14.0
+	lamp.add_child(light)
+
+
+## 7.D.4: gecə əhvalda ön cərgə binaların (GLB) "bld_glass" materialina emissive pəncərə maskası (dünya koordinatlı triplanar,
+## 7.D.3-ün _win_emit_tex-i). Mask real pəncərələrlə dəqiq üst-üstə düşməyib: yalnız şüşə səthində görünür.
+## Material nushaları bir dəfə yaradılır (klüc = mənbə material), bütün binalar paylaşır.
+var _glass_night := {}
+func _light_windows(bld: Node3D) -> void:
+	if int(get_node("/root/GameSettings").mood) != 2:
+		return
+	_window_textures()
+	for n in bld.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if base == null or not base.resource_name.begins_with("bld_glass"):
+				continue
+			if not _glass_night.has(base):
+				var m := base.duplicate() as StandardMaterial3D
+				m.emission_enabled = true
+				m.emission_texture = _win_emit_tex
+				m.emission = Color(1.0, 0.78, 0.45)
+				m.emission_energy_multiplier = 1.4
+				m.uv1_triplanar = true
+				m.uv1_world_triplanar = true
+				m.uv1_scale = Vector3.ONE * (1.0 / WIN_TILE)
+				_glass_night[base] = m
+			mi.set_surface_override_material(i, _glass_night[base])
+
+
 func _in_zone(z: float, pad: float = 0.0) -> bool:
 	return z > PROP_ZONE.x - pad and z < PROP_ZONE.y + pad
 
@@ -181,6 +236,7 @@ func _build_buildings() -> void:
 				bld.position = Vector3(side * (ROW_X + DEPTH / 2.0), 0.0, z + w / 2.0)
 				bld.rotation_degrees.y = 90.0 if side < 0.0 else -90.0
 				add_child(bld)
+				_light_windows(bld)
 			z += w + 0.4
 		_row_end[side] = z
 
@@ -205,14 +261,8 @@ func _build_props() -> void:
 	for side in [-1.0, 1.0]:
 		for z in _lamp_zs(side):
 			var lamp := _spawn("prop_lamp", Vector3(side * 8.9, 0.0, z))
-			if lamp != null and high:
-				# İsti işıq (fənərlərin emissive-i modeldədir); LOW rejimində işıq yoxdur
-				var light := OmniLight3D.new()
-				light.position = Vector3(0.0, 4.45, 0.0)
-				light.light_color = Color(1.0, 0.72, 0.4)
-				light.light_energy = 2.0
-				light.omni_range = 14.0
-				lamp.add_child(light)
+			if lamp != null:
+				_add_lamp_light(lamp, z, high)
 	# Skamya + zibil qabı: üzləri yola baxır (+X səki -> yaw -90, -X səki -> yaw +90)
 	for item in [[1.0, -60.0], [1.0, 72.0], [-1.0, -84.0], [-1.0, 96.0]]:
 		var s: float = item[0]
@@ -337,6 +387,7 @@ func _build_filler() -> void:
 				bld.position = Vector3(side * (ROW_X + DEPTH / 2.0), 0.0, z + bw / 2.0)
 				bld.rotation_degrees.y = 90.0 if side < 0.0 else -90.0
 				_filler.add_child(bld)
+				_light_windows(bld)
 			z += bw + 0.4 + margin
 	# Lampalar (_build_props-da zonada buraxılanlar), HIGH-da isti işıqla
 	for side in [-1.0, 1.0]:
@@ -345,13 +396,7 @@ func _build_filler() -> void:
 			if lamp == null:
 				continue
 			lamp.reparent(_filler)
-			if high:
-				var light := OmniLight3D.new()
-				light.position = Vector3(0.0, 4.45, 0.0)
-				light.light_color = Color(1.0, 0.72, 0.4)
-				light.light_energy = 2.0
-				light.omni_range = 14.0
-				lamp.add_child(light)
+			_add_lamp_light(lamp, lz, high)
 	# Ağaclar: _build_trees ilə eyni qayda (səki x=±11), yalnız zonaya düşənlər
 	var meshes: Array = [_mesh_of("tree_a"), _mesh_of("tree_b"), _mesh_of("tree_c")]
 	var xforms: Array = [[], [], []]
@@ -409,10 +454,13 @@ func _build_dense_city() -> void:
 	var gs = get_node("/root/GameSettings")
 	var high: bool = gs.is_high()
 	var sunset: bool = int(gs.mood) == 1
-	var haze := Color("#f6a35e") if sunset else Color("#bcd4ec")   # game.gd _build_environment horizon ilə eyni
+	var night: bool = int(gs.mood) == 2
+	var haze := Color("#f6a35e") if sunset else (NIGHT_FOG if night else Color("#bcd4ec"))   # game.gd _build_environment horizon ilə eyni
 	var tints: Array = []
 	if sunset:
 		tints = [Color("#d9c3a3"), Color("#c9b08e"), Color("#bfa88b"), Color("#d8b89a"), Color("#b9a79a"), Color("#c7b6a7"), Color("#8e96a0")]
+	elif night:
+		tints = [Color("#4a4f5a"), Color("#444a56"), Color("#505560"), Color("#4c4a52"), Color("#3f4652"), Color("#555a64"), Color("#3a414c")]
 	else:
 		tints = [Color("#d8d4cc"), Color("#c6c2ba"), Color("#b8bec4"), Color("#cfc9bd"), Color("#aab4bc"), Color("#e0dcd2"), Color("#9aa6b0")]
 	var root := Node3D.new()
@@ -477,7 +525,7 @@ func _build_dense_city() -> void:
 	while rx < 240.0:
 		_add_far(far, rng, tints, haze, rx + rng.randf_range(-15.0, 15.0), -rng.randf_range(190.0, 330.0))
 		rx += 60.0 if high else 120.0
-	var mat := _dense_mat()
+	var mat := _dense_mat(night)
 	_add_boxes(root, cont, mat)
 	_add_boxes(root, rows, mat)
 	_add_boxes(root, far, mat)
@@ -524,8 +572,8 @@ func _add_boxes(parent: Node3D, items: Array, mat: Material) -> void:
 	parent.add_child(mmi)
 
 
-## Pəncərə materialı: dünya koordinatlı triplanar, albedo = divar x instance rəngi. Emissive 7.D.4 üçün hazırdır (söndürülüdür).
-func _dense_mat() -> StandardMaterial3D:
+## Pəncərə materialı: dünya koordinatlı triplanar, albedo = divar x instance rəngi. Gecə (7.D.4): emissive maskası yanır.
+func _dense_mat(night: bool = false) -> StandardMaterial3D:
 	_window_textures()
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = _win_tex
@@ -535,9 +583,10 @@ func _dense_mat() -> StandardMaterial3D:
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3.ONE * (1.0 / WIN_TILE)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.emission_enabled = false
+	m.emission_enabled = night
 	m.emission_texture = _win_emit_tex
 	m.emission = Color(1.0, 0.8, 0.5)
+	m.emission_energy_multiplier = 1.6
 	return m
 
 

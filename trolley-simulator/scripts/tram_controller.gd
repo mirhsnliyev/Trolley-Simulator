@@ -27,6 +27,49 @@ func _ready() -> void:
 		_secs.append(sec)
 		if not _build_model(sec, k):
 			_build_section(sec, k)   # model yoxdursa greybox
+	_add_night_lights()
+
+
+## 7.D.4 (yalnız gecə əhvalda): baş seksiyada qabaq fara (SpotLight3D), hər seksiyada salon işığı (emissive zəif zolaq + OmniLight3D).
+## HIGH: fara kölgə atr, salon OmniLight3D 5 seksiyada; LOW: fara kölgəsiz, salon OmniLight3D yalnız 0/2/4 seksiyalarda (emissive hamsinda qalır).
+func _add_night_lights() -> void:
+	var gs = get_node("/root/GameSettings")
+	if int(gs.mood) != 2:
+		return
+	var high: bool = gs.is_high()
+	var spot := SpotLight3D.new()
+	spot.name = "Headlight"
+	spot.position = Vector3(0.0, 1.05, 2.3)
+	spot.basis = Basis.looking_at(Vector3(0.0, -0.1, 1.0).normalized(), Vector3.UP)
+	spot.light_color = Color(1.0, 0.93, 0.78)
+	spot.light_energy = 9.0
+	spot.spot_range = 55.0
+	spot.spot_angle = 34.0
+	spot.spot_attenuation = 0.8
+	spot.shadow_enabled = high
+	_secs[0].add_child(spot)
+	var strip_mat := StandardMaterial3D.new()
+	strip_mat.albedo_color = Color(1.0, 0.92, 0.7)
+	strip_mat.emission_enabled = true
+	strip_mat.emission = Color(1.0, 0.88, 0.62)
+	strip_mat.emission_energy_multiplier = 2.5
+	for k in SECTION_COUNT:
+		var strip := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.6, 0.04, 3.0)
+		strip.mesh = bm
+		strip.position = Vector3(0.0, 2.6, 0.0)
+		strip.material_override = strip_mat
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_secs[k].add_child(strip)
+		if high or k % 2 == 0:
+			var om := OmniLight3D.new()
+			om.position = Vector3(0.0, 2.45, 0.0)
+			om.light_color = Color(1.0, 0.88, 0.62)
+			om.light_energy = 0.9
+			om.omni_range = 4.2
+			om.shadow_enabled = false
+			_secs[k].add_child(om)
 
 
 ## Blender-dən export olunmuş .glb seksiyasını qoşur. Tapmasa false qaytarır (greybox istifadə olunur).

@@ -3,7 +3,7 @@ extends Node
 
 signal changed
 
-enum Mood { DAY, SUNSET }
+enum Mood { DAY = 0, SUNSET = 1, NIGHT = 2 }
 enum Quality { HIGH, LOW }
 
 const SAVE_PATH := "user://settings.cfg"

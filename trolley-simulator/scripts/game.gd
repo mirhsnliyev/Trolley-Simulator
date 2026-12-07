@@ -60,6 +60,9 @@ var _city = null             # 7.D.1: city.gd nüsxəsi (körpünü ssenariyə g
 func _ready() -> void:
 	gm = get_node("/root/GameManager")
 	sfx = get_node("/root/SFX")
+	# 7.D.4 autotest: bayrağın sonunda ":night" varsa göcə əhvalı yaddasında seçilir (settings.cfg-yə YAZILMIR), məs. "on:act:2:night", "perf:1:high:night"
+	if FileAccess.file_exists("res://autotest.txt") and FileAccess.get_file_as_string("res://autotest.txt").strip_edges().ends_with(":night"):
+		get_node("/root/GameSettings").set("mood", 2)
 	_sync_world()
 	_hud = load("res://scenes/ui/hud.tscn").instantiate()
 	_ui.add_child(_hud)
@@ -157,6 +160,9 @@ func _build_environment() -> void:
 	var gs = get_node("/root/GameSettings")
 	var sunset: bool = int(gs.mood) == 1
 	var high: bool = gs.is_high()
+	if int(gs.mood) == 2:   # 7.D.4: gecə ayrı funksiyadadır (gün batımı/gündüz budaqlarına toxunulmur)
+		_build_night_environment(high)
+		return
 
 	# --- Səma: üfüqdə isti narıncı, yuxarıda soyuq mavi ---
 	var horizon := Color("#f6a35e") if sunset else Color("#bcd4ec")
@@ -251,6 +257,131 @@ func _build_environment() -> void:
 		fill.light_specular = 0.2          # yaş yolda ikinci əks yaranmasın
 		fill.shadow_enabled = false
 		fill.rotation_degrees = Vector3(-28.0, 192.0, 0.0)   # günəşin əksi istiqaməti: arxadan irəli
+		_world.add_child(fill)
+
+
+## 7.D.4: gecə səması (şəbəkə ulduzları + ay), sky shader. Ulduzlar yalnız əsas keçiddə (radiance/cubemap-də yox).
+const NIGHT_SKY_SHADER := """
+shader_type sky;
+
+uniform vec3 top_color = vec3(0.010, 0.020, 0.065);
+uniform vec3 horizon_color = vec3(0.060, 0.085, 0.170);
+uniform vec3 ground_color = vec3(0.012, 0.018, 0.035);
+uniform vec3 moon_dir = vec3(-0.12, 0.33, 0.94);
+uniform float moon_radius = 0.03;
+uniform float star_cells = 260.0;
+uniform float star_chance = 0.015;
+
+float hash13(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.zyx + 31.32);
+	return fract((p.x + p.y) * p.z);
+}
+
+void sky() {
+	vec3 d = normalize(EYEDIR);
+	float h = d.y;
+	vec3 col = mix(horizon_color, top_color, smoothstep(0.0, 0.55, h));
+	col = mix(col, ground_color, smoothstep(0.0, 0.12, -h));
+	if (!AT_CUBEMAP_PASS && h > 0.0) {
+		vec3 g = d * star_cells;
+		vec3 cell = floor(g);
+		if (hash13(cell) < star_chance) {
+			float dist = length(g - cell - 0.5);
+			float b = 1.0 - smoothstep(0.05, 0.42, dist);
+			col += vec3(0.85, 0.9, 1.0) * b * (0.5 + 1.8 * hash13(cell + 7.3)) * smoothstep(0.02, 0.2, h);
+		}
+	}
+	vec3 m = normalize(moon_dir);
+	float cm = dot(d, m);
+	float ang = acos(clamp(cm, -1.0, 1.0));
+	col += vec3(2.2, 2.3, 2.6) * (1.0 - smoothstep(moon_radius * 0.9, moon_radius, ang));
+	col += vec3(0.30, 0.38, 0.60) * pow(max(cm, 0.0), 180.0) * 0.5;
+	COLOR = col;
+}
+"""
+const NIGHT_MOON_DIR := Vector3(-0.12, 0.33, 0.94)   # aya istiqamət (kameranın qabağı +Z, sol-yuxarı, yol boyu binalar kəsmir)
+
+
+## 7.D.4: gecə mühiti. HIGH: SDFGI + SSAO + SSR + həcmli duman + ay kölgəsi; LOW: yalnız ambient, adi duman, kölgəsiz.
+func _build_night_environment(high: bool) -> void:
+	var moon_dir := NIGHT_MOON_DIR.normalized()
+	var sh := Shader.new()
+	sh.code = NIGHT_SKY_SHADER
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = sh
+	sky_mat.set_shader_parameter("moon_dir", moon_dir)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.9 if high else 1.3   # LOW-da qlobal işıq olmadığı üçün bir az güclü
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.1
+	env.glow_enabled = true
+	env.glow_intensity = 0.8
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 0.9   # pəncərələr, lampalar, fara parıldasın
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.0
+	env.fog_enabled = true
+	env.fog_light_color = CityScript.NIGHT_FOG
+	env.fog_density = 0.0012
+	env.fog_sun_scatter = 0.0
+	env.fog_aerial_perspective = 0.3
+	if high:
+		env.sdfgi_enabled = true
+		env.sdfgi_use_occlusion = true
+		env.sdfgi_read_sky_light = true
+		env.sdfgi_cascades = 4
+		env.sdfgi_min_cell_size = 0.5
+		env.sdfgi_bounce_feedback = 0.4
+		env.sdfgi_energy = 1.0
+		env.ssao_enabled = true
+		env.ssao_radius = 1.5
+		env.ssao_intensity = 2.0
+		env.ssao_power = 1.5
+		env.ssao_detail = 0.5
+		env.ssao_light_affect = 0.2
+		env.ssr_enabled = true
+		env.ssr_max_steps = 64
+		env.ssr_fade_in = 0.15
+		env.ssr_fade_out = 2.0
+		env.ssr_depth_tolerance = 0.2
+		env.volumetric_fog_enabled = true   # lampa/fara şüaları
+		env.volumetric_fog_density = 0.006
+		env.volumetric_fog_albedo = Color(0.6, 0.7, 1.0)
+		env.volumetric_fog_anisotropy = 0.5
+		env.volumetric_fog_length = 100.0
+		env.volumetric_fog_sky_affect = 0.0
+		env.volumetric_fog_gi_inject = 0.5
+	var we := WorldEnvironment.new()
+	we.environment = env
+	_world.add_child(we)
+
+	# Ay işığı: zəif mavi, qabaqdan; HIGH-da kölgə
+	var moon := DirectionalLight3D.new()
+	moon.light_color = Color(0.55, 0.66, 1.0)
+	moon.light_energy = 0.45
+	moon.basis = Basis.looking_at(-moon_dir, Vector3.UP)
+	moon.shadow_enabled = high
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	moon.directional_shadow_max_distance = 160.0
+	moon.directional_shadow_blend_splits = true
+	_world.add_child(moon)
+	# Tramvayın arxası (kamera tərəfi) tamam qaralmasın: HIGH-da çox zəif soyuq doldurma, kölgəsiz
+	if high:
+		var fill := DirectionalLight3D.new()
+		fill.light_color = Color(0.4, 0.5, 0.9)
+		fill.light_energy = 0.18
+		fill.light_specular = 0.2
+		fill.shadow_enabled = false
+		fill.rotation_degrees = Vector3(-28.0, 192.0, 0.0)
 		_world.add_child(fill)
 
 
