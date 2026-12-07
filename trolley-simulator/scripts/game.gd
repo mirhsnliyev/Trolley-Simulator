@@ -325,7 +325,7 @@ func _build_night_environment(high: bool) -> void:
 	env.glow_intensity = 0.8
 	env.glow_strength = 1.0
 	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 0.9   # pəncərələr, lampalar, fara parıldasın
+	env.glow_hdr_threshold = 1.15   # lampalar/fara parıldasın; pəncərələr (enerji ~0.85) parıldımır
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
 	env.adjustment_saturation = 1.0
@@ -354,9 +354,9 @@ func _build_night_environment(high: bool) -> void:
 		env.ssr_fade_out = 2.0
 		env.ssr_depth_tolerance = 0.2
 		env.volumetric_fog_enabled = true   # lampa/fara şüaları
-		env.volumetric_fog_density = 0.006
+		env.volumetric_fog_density = 0.004
 		env.volumetric_fog_albedo = Color(0.6, 0.7, 1.0)
-		env.volumetric_fog_anisotropy = 0.5
+		env.volumetric_fog_anisotropy = 0.2
 		env.volumetric_fog_length = 100.0
 		env.volumetric_fog_sky_affect = 0.0
 		env.volumetric_fog_gi_inject = 0.5
@@ -368,6 +368,7 @@ func _build_night_environment(high: bool) -> void:
 	var moon := DirectionalLight3D.new()
 	moon.light_color = Color(0.55, 0.66, 1.0)
 	moon.light_energy = 0.45
+	moon.light_volumetric_fog_energy = 0.25   # ay qabaqdandır: tam enerji ilə həcmli dumanda irəli səpələnmə bütün arxa binaları mavi “işıqlı” göstərir
 	moon.basis = Basis.looking_at(-moon_dir, Vector3.UP)
 	moon.shadow_enabled = high
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS

@@ -165,7 +165,7 @@ func _light_windows(bld: Node3D) -> void:
 				m.emission_enabled = true
 				m.emission_texture = _win_emit_tex
 				m.emission = Color(1.0, 0.78, 0.45)
-				m.emission_energy_multiplier = 1.4
+				m.emission_energy_multiplier = 0.85
 				m.uv1_triplanar = true
 				m.uv1_world_triplanar = true
 				m.uv1_scale = Vector3.ONE * (1.0 / WIN_TILE)
@@ -573,8 +573,18 @@ func _add_boxes(parent: Node3D, items: Array, mat: Material) -> void:
 
 
 ## Pəncərə materialı: dünya koordinatlı triplanar, albedo = divar x instance rəngi. Gecə (7.D.4): emissive maskası yanır.
-func _dense_mat(night: bool = false) -> StandardMaterial3D:
+func _dense_mat(night: bool = false) -> Material:
 	_window_textures()
+	if night:
+		# Gecə: shader (yalnız yan divarlarda emissive, məsafi ilə zəifləyir; damlar yanmır). Shader yoxdursa StandardMaterial3D ehtiyatı.
+		var sh := load("res://scripts/dense_city.gdshader") as Shader
+		if sh != null:
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			sm.set_shader_parameter("albedo_tex", _win_tex)
+			sm.set_shader_parameter("emit_tex", _win_emit_tex)
+			sm.set_shader_parameter("tile", WIN_TILE)
+			return sm
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = _win_tex
 	m.vertex_color_use_as_albedo = true
