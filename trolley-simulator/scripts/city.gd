@@ -36,6 +36,17 @@ const WALK_SPEED := 1.3          # piyadanın sürəti (m/s)
 ## Svetofor linzası: aktiv fazada emissive enerjisi, sönük fazada albedo çarpanı (gündüz işığında seçilsin deyə)
 const LENS_ON_ENERGY := 9.0
 const LENS_OFF_DIM := 0.25
+## 7.D.3: sıx şəhər. Ön binaların ölçülmüş hündürlüyü 17.4 (bld_c) / 20.9 (bld_a) / 24.4 m (bld_b).
+const DENSE_X0 := 25.5           # arxa blokların daxili kənarı (ön cərgə x=14..23, 2.5 m boşluq)
+const DENSE_Z_END := 340.0       # şəhər torpağı z=350-də bitir
+const WIN_CELLS := 8             # pəncərə teksturası: 8x8 xana, xana = 3.3 m (mərtəbə hündürlüyü)
+const WIN_PX := 32
+const WIN_TILE := 26.4           # teksturanın dünya ölçüsü (8 x 3.3 m)
+const TOWER_SPOTS := [Vector2(-95.0, 760.0), Vector2(150.0, 920.0)]   # Alov Qüllələri, TV qülləsi
+const TOWER_CLEAR := 40.0
+
+static var _win_tex: ImageTexture = null        # pəncərə albedo (bütün şəhər nüsxələri paylaşır)
+static var _win_emit_tex: ImageTexture = null   # pəncərə emissive maskası (7.D.4 gecəsi üçün hazır, indi söndürülüdür)
 
 var _scenes := {}
 var _walkers: Array = []         # səkidə gednələr: {n, zmin, zmax, dir}
@@ -45,6 +56,7 @@ var _paving_mat: StandardMaterial3D = null
 var _bridge_root: Node3D = null  # 7.D.1: körpü (yalnız uses_bridge ssenarilərində görünür)
 var _filler: Node3D = null       # 7.D.1: körpüsüz ssenarilərdə körpü aralığını dolduran bina/lampa/ağaclar
 var _gap_from := {}              # side -> körpü aralığından əvvəl son binanın bitdiyi z (bax: _build_buildings)
+var _row_end := {}               # side -> ön bina cərgəsinin bitdiyi z (7.D.3: yolun davamı buradan başlayır)
 
 
 func _ready() -> void:
@@ -58,6 +70,7 @@ func _ready() -> void:
 	_build_skyline()
 	_build_far_backdrop()
 	_build_filler()
+	_build_dense_city()
 
 
 func _load(model_name: String) -> PackedScene:
@@ -169,6 +182,7 @@ func _build_buildings() -> void:
 				bld.rotation_degrees.y = 90.0 if side < 0.0 else -90.0
 				add_child(bld)
 			z += w + 0.4
+		_row_end[side] = z
 
 
 ## Lampaların z mövqeləri: sol cərgə -112 + 32k, sağ cərgə -96 + 32k; körpü zonası buraxılır.
@@ -386,6 +400,174 @@ func set_bridge(on: bool) -> void:
 		_bridge_root.visible = on
 	if _filler != null:
 		_filler.visible = not on
+
+
+## 7.D.3: sıx şəhər. Kölgəsiz, gi_mode DISABLED (SDFGI-yə qoşulmur) MultiMesh qutuları, dünya koordinatlı triplanar pəncərə teksturası.
+## (1) yolun davamı (ön cərgənin sonundan z=340-a), (2) ön cərgənin arxasında LOW 1 / HIGH 2 cərgə hündür blok,
+## (3) uzaq göydələn siluetləri (yanlarda və arxada; Alov Qüllələri/TV qülləsinin ətrafı açıq). Rənglər əhvala görə.
+func _build_dense_city() -> void:
+	var gs = get_node("/root/GameSettings")
+	var high: bool = gs.is_high()
+	var sunset: bool = int(gs.mood) == 1
+	var haze := Color("#f6a35e") if sunset else Color("#bcd4ec")   # game.gd _build_environment horizon ilə eyni
+	var tints: Array = []
+	if sunset:
+		tints = [Color("#d9c3a3"), Color("#c9b08e"), Color("#bfa88b"), Color("#d8b89a"), Color("#b9a79a"), Color("#c7b6a7"), Color("#8e96a0")]
+	else:
+		tints = [Color("#d8d4cc"), Color("#c6c2ba"), Color("#b8bec4"), Color("#cfc9bd"), Color("#aab4bc"), Color("#e0dcd2"), Color("#9aa6b0")]
+	var root := Node3D.new()
+	root.name = "DenseCity"
+	add_child(root)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	# Hər element: [x mərkəz, z mərkəz, x ölçüsü, hündürlük, z ölçüsü, rəng]
+	var cont: Array = []
+	var rows: Array = []
+	var far: Array = []
+	# (1) Yolun davamı: səki + ön cərgə tipli binalar (hündürlük 17–25 m)
+	var names := LOTS.keys()
+	for side in [-1.0, 1.0]:
+		var z := float(_row_end.get(side, Z_MAX)) + 0.4
+		while z < DENSE_Z_END - 8.0:
+			var w: float = LOTS[names[rng.randi() % names.size()]]
+			w = minf(w, DENSE_Z_END - z)
+			var h := rng.randf_range(17.0, 25.0)
+			var bx: float = side * (ROW_X + DEPTH / 2.0)
+			cont.append([bx, z + w / 2.0, DEPTH, h, w, _dense_color(rng, tints, Vector2(bx, z).length(), haze)])
+			z += w + 0.4
+		var sw := MeshInstance3D.new()
+		var sbm := BoxMesh.new()
+		sbm.size = Vector3(ROW_X - 8.0, 0.16, DENSE_Z_END - Z_MAX)
+		sw.mesh = sbm
+		sw.position = Vector3(side * (8.0 + sbm.size.x / 2.0), 0.08, (Z_MAX + DENSE_Z_END) / 2.0)
+		sw.material_override = _wet_stone(false)
+		root.add_child(sw)
+		var cu := MeshInstance3D.new()
+		var cbm := BoxMesh.new()
+		cbm.size = Vector3(0.3, 0.2, DENSE_Z_END - Z_MAX)
+		cu.mesh = cbm
+		cu.position = Vector3(side * 7.95, 0.1, (Z_MAX + DENSE_Z_END) / 2.0)
+		cu.material_override = _mat(Color("#bdb6aa"))
+		root.add_child(cu)
+	# (2) Arxa bloklar: cərgə 1 x=25.5..43.5 (26–44 m), cərgə 2 x=46.5..70.5 (34–54 m): dam xətti qat-qat görünür
+	var n_rows := 2 if high else 1
+	for side in [-1.0, 1.0]:
+		var x0 := DENSE_X0
+		for r in n_rows:
+			var row_depth := 18.0 if r == 0 else 24.0
+			var z := Z_MIN + rng.randf_range(0.0, 8.0)
+			while z < DENSE_Z_END:
+				var w := rng.randf_range(14.0, 26.0)
+				var d := rng.randf_range(row_depth - 4.0, row_depth)
+				var h := rng.randf_range(26.0, 44.0) if r == 0 else rng.randf_range(34.0, 54.0)
+				var bx: float = side * (x0 + d / 2.0)
+				rows.append([bx, z + w / 2.0, d, h, w, _dense_color(rng, tints, Vector2(bx, z).length(), haze)])
+				z += w + rng.randf_range(2.0, 6.0)
+			x0 += row_depth + 3.0
+	# (3) Uzaq siluetlər: yanlarda x=±100..320 (z -300..620), arxada z -330..-190; 50–140 m
+	var step := 30.0 if high else 60.0
+	for side in [-1.0, 1.0]:
+		var z := -300.0
+		while z < 620.0:
+			var fx: float = side * rng.randf_range(100.0, 320.0)
+			var fz := z + rng.randf_range(-0.4 * step, 0.4 * step)
+			z += step
+			_add_far(far, rng, tints, haze, fx, fz)
+	var rx := -240.0
+	while rx < 240.0:
+		_add_far(far, rng, tints, haze, rx + rng.randf_range(-15.0, 15.0), -rng.randf_range(190.0, 330.0))
+		rx += 60.0 if high else 120.0
+	var mat := _dense_mat()
+	_add_boxes(root, cont, mat)
+	_add_boxes(root, rows, mat)
+	_add_boxes(root, far, mat)
+
+
+func _add_far(far: Array, rng: RandomNumberGenerator, tints: Array, haze: Color, fx: float, fz: float) -> void:
+	var w := rng.randf_range(18.0, 40.0)
+	var d := rng.randf_range(18.0, 40.0)
+	var h := rng.randf_range(50.0, 140.0)
+	for t in TOWER_SPOTS:
+		if Vector2(fx, fz).distance_to(t) < TOWER_CLEAR + 0.5 * maxf(w, d):
+			return   # qüllələrin ətrafı açıq qalsın
+	far.append([fx, fz, w, h, d, _dense_color(rng, tints, Vector2(fx, fz).length(), haze)])
+
+
+## Rəng: əhval palitrasından, bir az tündləşmiş; uzaqlaşdıqca üfüq dumanına qarışır (əlavə olaraq mühit dumanı da var).
+func _dense_color(rng: RandomNumberGenerator, tints: Array, dist: float, haze: Color) -> Color:
+	var c: Color = tints[rng.randi() % tints.size()]
+	c = c.darkened(rng.randf_range(0.0, 0.18))
+	return c.lerp(haze, smoothstep(120.0, 700.0, dist) * 0.5)
+
+
+## Bütün qutular bir MultiMesh: cast_shadow OFF, gi_mode DISABLED. Hər element: [x, z, x ölçüsü, hündürlük, z ölçüsü, rəng].
+func _add_boxes(parent: Node3D, items: Array, mat: Material) -> void:
+	if items.is_empty():
+		return
+	var bm := BoxMesh.new()
+	bm.size = Vector3.ONE
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = bm
+	mm.instance_count = items.size()
+	for i in items.size():
+		var it: Array = items[i]
+		var h := float(it[3])
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(float(it[2]), h, float(it[4]))), Vector3(float(it[0]), h / 2.0, float(it[1]))))
+		mm.set_instance_color(i, it[5])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	parent.add_child(mmi)
+
+
+## Pəncərə materialı: dünya koordinatlı triplanar, albedo = divar x instance rəngi. Emissive 7.D.4 üçün hazırdır (söndürülüdür).
+func _dense_mat() -> StandardMaterial3D:
+	_window_textures()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _win_tex
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.9
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * (1.0 / WIN_TILE)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.emission_enabled = false
+	m.emission_texture = _win_emit_tex
+	m.emission = Color(1.0, 0.8, 0.5)
+	return m
+
+
+## 8x8 xana (xana 32 px = 3.3 m): açıq divar, mərtəbə zolağı, tünd mavi-boz pəncərə (bəzisi daha parlaq).
+## Emissive maskası: pəncərələrin ~35 %-i işıqlı. Bir dəfə yaranır (static).
+func _window_textures() -> void:
+	if _win_tex != null:
+		return
+	var n := WIN_CELLS * WIN_PX
+	var img := Image.create(n, n, true, Image.FORMAT_RGBA8)
+	img.fill(Color(0.92, 0.92, 0.92))
+	var em := Image.create(n, n, true, Image.FORMAT_RGBA8)
+	em.fill(Color.BLACK)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	for cy in WIN_CELLS:
+		for cx in WIN_CELLS:
+			img.fill_rect(Rect2i(cx * WIN_PX, cy * WIN_PX, WIN_PX, 2), Color(0.74, 0.74, 0.74))   # mərtəbə zolağı
+			var r := Rect2i(cx * WIN_PX + 7, cy * WIN_PX + 7, 18, 19)
+			var k := rng.randf_range(0.75, 1.25)
+			var win := Color(0.26 * k, 0.31 * k, 0.38 * k)
+			if rng.randf() < 0.15:
+				win = Color(0.5, 0.56, 0.62)
+			img.fill_rect(r, win)
+			if rng.randf() < 0.35:
+				em.fill_rect(r, Color(1.0, 0.82, 0.55))
+	img.generate_mipmaps()
+	em.generate_mipmaps()
+	_win_tex = ImageTexture.create_from_image(img)
+	_win_emit_tex = ImageTexture.create_from_image(em)
 
 
 ## Uzaq fon: Alov Qüllələri və TV qülləsi (real miqyas, yüzlərlə metr aralıda, kölgəsiz).
