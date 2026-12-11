@@ -164,8 +164,10 @@ func _light_windows(bld: Node3D) -> void:
 				var m := base.duplicate() as StandardMaterial3D
 				m.emission_enabled = true
 				m.emission_texture = _win_emit_tex
-				m.emission = Color(1.0, 0.78, 0.45)
-				m.emission_energy_multiplier = 0.85
+				m.emission = Color(1.0, 0.88, 0.72)   # 7.D.4c: maska (1.0,0.82,0.55) ilə vurulur, ona görə daha neytral isti ton (əvvəl 1.0,0.78,0.45: həddindən doymuş sarı)
+				# 7.D.4c: defolt ADD rəngi maskaya ƏLAVƏ edirdi və bütün şüşələr yanırdı; MULTIPLY ilə yalnız maskadakılar yanır
+				m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+				m.emission_energy_multiplier = 0.8   # 7.D.4c: MULTIPLY ilə (ADD-da 0.85 idi)
 				m.uv1_triplanar = true
 				m.uv1_world_triplanar = true
 				m.uv1_scale = Vector3.ONE * (1.0 / WIN_TILE)
@@ -596,7 +598,8 @@ func _dense_mat(night: bool = false) -> Material:
 	m.emission_enabled = night
 	m.emission_texture = _win_emit_tex
 	m.emission = Color(1.0, 0.8, 0.5)
-	m.emission_energy_multiplier = 1.6
+	m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	m.emission_energy_multiplier = 0.85
 	return m
 
 

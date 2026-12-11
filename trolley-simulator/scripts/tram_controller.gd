@@ -42,7 +42,7 @@ func _add_night_lights() -> void:
 	spot.position = Vector3(0.0, 1.05, 2.3)
 	spot.basis = Basis.looking_at(Vector3(0.0, -0.1, 1.0).normalized(), Vector3.UP)
 	spot.light_color = Color(1.0, 0.93, 0.78)
-	spot.light_energy = 9.0
+	spot.light_energy = 6.5   # 7.D.4c: 9.0 -> 6.5
 	spot.spot_range = 55.0
 	spot.spot_angle = 34.0
 	spot.spot_attenuation = 0.8
@@ -52,7 +52,7 @@ func _add_night_lights() -> void:
 	strip_mat.albedo_color = Color(1.0, 0.92, 0.7)
 	strip_mat.emission_enabled = true
 	strip_mat.emission = Color(1.0, 0.88, 0.62)
-	strip_mat.emission_energy_multiplier = 2.5
+	strip_mat.emission_energy_multiplier = 1.3   # 7.D.4c: 2.5 -> 1.3 (damda bloom/parıltı azalır)
 	for k in SECTION_COUNT:
 		var strip := MeshInstance3D.new()
 		var bm := BoxMesh.new()
@@ -64,10 +64,10 @@ func _add_night_lights() -> void:
 		_secs[k].add_child(strip)
 		if high or k % 2 == 0:
 			var om := OmniLight3D.new()
-			om.position = Vector3(0.0, 2.45, 0.0)
-			om.light_color = Color(1.0, 0.88, 0.62)
-			om.light_energy = 0.9
-			om.omni_range = 4.2
+			om.position = Vector3(0.0, 2.2, 0.0)   # 7.D.4c: 2.45 -> 2.2 (damın altından uzaq)
+			om.light_color = Color(1.0, 0.88, 0.66)
+			om.light_energy = 0.6   # 7.D.4c: 0.9 -> 0.6
+			om.omni_range = 3.4   # 7.D.4c: 4.2 -> 3.4
 			om.shadow_enabled = false
 			_secs[k].add_child(om)
 
@@ -115,8 +115,9 @@ func _tune_roof(sec: Node3D) -> void:
 			var mat := mi.mesh.surface_get_material(i) as StandardMaterial3D
 			if mat != null and mat.resource_name == "tram_roof":
 				mat.albedo_color = ROOF_COLOR
-				mat.roughness = 0.55
-				mat.metallic = 0.25
+				var night_roof: bool = int(get_node("/root/GameSettings").mood) == 2
+				mat.roughness = 0.85 if night_roof else 0.55   # 7.D.4c: gecədə mat dam, ay/fara parıltısı azalır
+				mat.metallic = 0.0 if night_roof else 0.25
 
 
 ## Baş seksiyanın "tram_sign" materialının emissive enerjisini azaldır (yazı kontrastı üçün).
